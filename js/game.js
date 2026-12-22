@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 let playerName='', current=null, placedCount=0, totalParts=0;
 let challengeMode=false, littleMode=false, buildStart=0, timerInt=null, justUnlockedMsg='';
 let currentCat='truck', majors=null, minorQueue=[], finishingTouches=false;
-let snapFactor=1, memoryT=null;
+let build=null, memoryT=null;   // build = this build's challenge: {tol,misses,partMiss,decoys}
 /* timers that belong to one build / one finale — leaving cancels them, so
    nothing fires later on top of another screen */
 let buildTimers=[], finTimers=[];
@@ -13,8 +13,10 @@ function buildLater(fn,ms){ buildTimers.push(setTimeout(fn,ms)); }
 function finLater(fn,ms){ finTimers.push(setTimeout(fn,ms)); }
 function endBuild(){
   buildTimers.forEach(clearTimeout); buildTimers=[];
-  clearInterval(timerInt); clearTimeout(memoryT); cancelDrag();
+  clearInterval(timerInt); clearTimeout(memoryT); cancelDrag(); closeLearn();
 }
+/* a part of this vehicle, or a visiting part that belongs to another one */
+const partOf=id=>current.parts.find(p=>p.id===id)||build.decoys.find(p=>p.id===id);
 
 function builtMap(){ const p=activeProfile(); return p?p.built:{}; }
 function starMap(){ const p=activeProfile(); return p?p.stars:{}; }
@@ -177,26 +179,20 @@ function startBuild(truck){
   littleMode=p.mode==='little';
   challengeMode=!littleMode&&!!builtMap()[truck.id];
   buildStart=Date.now();
-  /* level-driven challenge (Pro only): fainter ghosts, tighter snaps,
-     and Memory Builds from level 5 — a 6s peek, then build from memory */
-  const lvl=levelInfo(p.xp).n;
-  let ghostO=.9, memory=false;
-  snapFactor=1;
+  /* level-driven challenge (Pro only), eased by `assist` when recent builds were a struggle */
+  const lvl=Math.max(1,levelInfo(p.xp).n-p.learn.assist), ch=littleMode?{o:.9}:BUILD_LEVELS[lvl-1];
+  build={lvl,tol:ch.tol,misses:0,partMiss:{},decoys:littleMode?[]:pickDecoys(truck,ch.decoys||0)};
   clearTimeout(memoryT);
   stage.classList.remove('memory');
-  if(!littleMode){
-    if(lvl>=5){ memory=true; snapFactor=.72; }
-    else if(lvl===4){ ghostO=.32; snapFactor=.8; }
-    else if(lvl===3){ ghostO=.55; snapFactor=.9; }
-  }
-  stage.style.setProperty('--ghostO',ghostO);
-  if(memory){
+  stage.style.setProperty('--ghostO',ch.o);
+  if(build.decoys.length) say(build.decoys.length>1?'Watch out! Two parts do not belong.':'Watch out! One part does not belong.');
+  if(ch.mem){
     memoryT=setTimeout(()=>{
       if(current!==truck||!$('buildScreen').classList.contains('on'))return;
       stage.classList.add('memory');
       cheerText('MEMORY<br><span class="nm">BUILD!</span>');
       say('Memory build! Can you remember where everything goes?');
-    },6000);
+    },ch.mem*1000);
   }
   clearInterval(timerInt);
   const tm=$('timer');
@@ -214,7 +210,7 @@ function startBuild(truck){
   meas.setAttribute('viewBox','0 0 800 520'); meas.style.cssText='position:fixed;left:-9999px;width:800px;height:520px';
   document.body.appendChild(meas);
   partBBoxes={};
-  truck.parts.forEach(pt=>{
+  truck.parts.concat(build.decoys).forEach(pt=>{
     const g=document.createElementNS('http://www.w3.org/2000/svg','g');
     g.innerHTML=pt.svg; meas.appendChild(g);
     const b=g.getBBox(); partBBoxes[pt.id]={x:b.x,y:b.y,w:b.width,h:b.height,cx:b.x+b.width/2,cy:b.y+b.height/2};
@@ -229,7 +225,7 @@ function startBuild(truck){
     stage.appendChild(g);
   });
   const trayParts=truck.parts.filter(pt=>!littleMode||majors.has(pt.id));
-  const shuffled=[...trayParts].sort(()=>Math.random()-.5);
+  const shuffled=shuffle(trayParts.concat(build.decoys));
   shuffled.forEach(pt=>{
     const b=partBBoxes[pt.id], pad=8;
     const item=document.createElement('div');
@@ -239,6 +235,14 @@ function startBuild(truck){
     tray.appendChild(item);
   });
   show('buildScreen');
+}
+
+/* parts that clearly belong to one other (unlocked) vehicle */
+function pickDecoys(truck,n){
+  const special=/ladder|siren|hopper|giant cone|serving|hook|fuel tank|menu|horns|tiny arms|long neck|big plates|tail spikes|frill/i;
+  const all=TRUCKS.filter(t=>t.id!==truck.id&&t.cat===truck.cat&&!t.lockedIf)
+    .flatMap(t=>t.parts.filter(p=>special.test(p.label)).map(p=>({...p,id:'decoy_'+t.id+'_'+p.id,owner:t.name})));
+  return shuffle(all).slice(0,n);
 }
 
 /* ---------- DRAG ---------- */
@@ -251,7 +255,7 @@ function startDrag(e){
   if(drag)return;
   const item=e.currentTarget, pid=item.dataset.part;
   if(!item.isConnected)return;
-  const part=current.parts.find(p=>p.id===pid), b=partBBoxes[pid];
+  const part=partOf(pid), b=partBBoxes[pid];
   e.preventDefault();
   const scale=stage.getScreenCTM().a;   // true drawn size, so the part matches its slot
   const w=Math.max(40,b.w*scale), h=Math.max(30,b.h*scale);
@@ -266,7 +270,7 @@ function startDrag(e){
   window.addEventListener('pointerup',onDragEnd);
   window.addEventListener('pointercancel',onDragEnd);
   sndPop();
-  sayLabel(part.label);   // early-reader boost: hear the part name you grabbed
+  sayLabel(part.label); wordBar(part.label);   // hear and see the name of the part you grabbed
 }
 function moveGhost(x,y){ drag.ghost.style.transform=`translate(${x-drag.w/2}px,${y-drag.h-14}px)`; drag.lastX=x; drag.lastY=y; }
 function onDragMove(e){ if(!drag||e.pointerId!==drag.id)return; e.preventDefault(); moveGhost(e.clientX,e.clientY); }
@@ -283,11 +287,12 @@ function cancelDrag(){
 /* Which slot was this dropped on? Look-alike parts may go in each other's slot:
    the tray pieces simply swap roles. */
 function nearestSlot(pid,pt){
-  const look=id=>partLook(current.parts.find(p=>p.id===id),partBBoxes[id]);
+  const look=id=>partLook(partOf(id),partBBoxes[id]);
   const mine=look(pid);
   let best=null;
   tray.querySelectorAll('.trayItem').forEach(it=>{
     const id=it.dataset.part;
+    if(!stage.querySelector(`.ghost[data-part="${id}"]`))return;   // decoys have no slot
     if(id!==pid&&look(id)!==mine)return;
     const b=partBBoxes[id], dist=Math.hypot(pt.x-b.cx,pt.y-b.cy);
     if(!best||dist<best.dist) best={id,dist,item:it};
@@ -302,8 +307,8 @@ function onDragEnd(e){
   const p=stagePt(px,py);
   const b=partBBoxes[d.pid];
   const slot=nearestSlot(d.pid,p);
-  let threshold=Math.max(110, Math.max(b.w,b.h)*0.65);
-  threshold*=littleMode?1.6:snapFactor;     // forgiving for littles, tighter as levels rise
+  // forgiving for littles; for pros it tightens by level and loosens after each miss on this part
+  const threshold=littleMode?Math.max(110,Math.max(b.w,b.h)*0.65)*1.6:build.tol*Math.min(2,1+.35*(build.partMiss[d.pid]||0));
   if(e.type!=='pointercancel'&&slot&&slot.dist<threshold){
     if(slot.id!==d.pid){
       slot.item.dataset.part=d.pid;
@@ -315,9 +320,15 @@ function onDragEnd(e){
     const onStage=document.elementFromPoint(px,d.lastY??e.clientY);
     if(onStage && $('stageWrap').contains(onStage)){
       sndNope();
-      // near-miss help: briefly relight this part's ghost (memory builds stay fair)
+      build.misses++; const n=build.partMiss[d.pid]=(build.partMiss[d.pid]||0)+1;
+      const decoy=build.decoys.find(q=>q.id===d.pid);
+      if(decoy){
+        const msg=`${decoy.label}? That goes on ${titleCase(decoy.owner)}!`;
+        wordBar(msg,'fact'); say(msg); d.ghost.remove(); d.item.remove(); return;
+      }
+      // help: relight this part's ghost for a moment, and for good after a second miss
       const gh=stage.querySelector(`.ghost[data-part="${d.pid}"]`);
-      if(gh){ gh.classList.add('ghostHint'); setTimeout(()=>gh.classList.remove('ghostHint'),1600); }
+      if(gh){ gh.classList.add('ghostHint'); if(n<2) setTimeout(()=>gh.classList.remove('ghostHint'),1600); }
     }
     const r=d.startRect;
     d.ghost.classList.add('flyback');
@@ -352,7 +363,7 @@ function placePart(pid,sx,sy,auto){
     sndYay();
     if(sx!==undefined) burst(sx,sy,false);
     cheer(playerName);
-    sayPraise(titleCase(playerName),littleMode);
+    if(!teachFact(current,part)) sayPraise(titleCase(playerName),littleMode);
   }
   const trayLeft=tray.querySelectorAll('.trayItem').length;
   if(littleMode&&!finishingTouches&&trayLeft===0&&placedCount<totalParts){
@@ -368,8 +379,13 @@ function placePart(pid,sx,sy,auto){
 }
 function completeBuild(){
   recordBuild();
-  say('You built the '+titleCase(current.name)+'! Amazing!');
-  buildLater(runFinale,1300);
+  const spotted=tray.querySelectorAll('.trayItem').length;   // decoys he left alone
+  tray.innerHTML='';
+  say('You built the '+titleCase(current.name)+'!'+(spotted?' And you spotted what did not belong!':' Amazing!'));
+  buildLater(()=>learnGate(current,xp=>{
+    if(xp){ const a=current._xpRes, b=addXP(xp); current._xpRes={gained:a.gained+xp,level:b.level,leveledUp:a.leveledUp||b.leveledUp}; }
+    runFinale();
+  }),activeProfile().learn.on?2300:1300);
 }
 function recordBuild(){
   finishingTouches=false;
@@ -383,6 +399,12 @@ function recordBuild(){
   if(!current.lockedIf){
     if(current.cat==='truck'&&trucksWere<5&&builtCount('truck')>=5) justUnlockedMsg='🔓 2 SECRET TRUCKS UNLOCKED IN THE GARAGE!';
     if(current.cat==='dino'&&dinosWere<4&&builtCount('dino')>=4) justUnlockedMsg='🔓 SECRET DINO TRUCK UNLOCKED: REX RIDER!';
+  }
+  p.missionPay=3;
+  if(!littleMode){ // ease off after a struggle, step back up after a smooth build
+    const rate=totalParts/(totalParts+build.misses);
+    if(rate<.6) p.learn.assist=Math.min(3,p.learn.assist+1);
+    else if(rate>.85) p.learn.assist=Math.max(0,p.learn.assist-1);
   }
   const firstTime=!wasBuiltBefore;
   if(challengeMode){
@@ -585,11 +607,15 @@ function syncSettings(){
   $('setSound').textContent=p.muted?'🔇 Sound: OFF':'🔊 Sound: ON';
   $('setVoice').textContent=p.voice===false?'🤐 Voice: OFF':'🗣 Voice: ON';
   $('setMode').textContent=p.mode==='little'?'🧸 Little Builder':'🔧 Pro Builder';
+  $('setLearn').textContent=p.learn.on?'📚 Learning questions: ON':'📚 Learning questions: OFF';
   $('setWho').textContent='Builder: '+p.name;
 }
 $('setSound').onclick=()=>{ toggleMute(); syncSettings(); };
 $('setVoice').onclick=()=>{ const p=activeProfile(); p.voice=p.voice===false; persist(); syncSettings(); if(p.voice)say('Voice is on!'); };
-$('setMode').onclick=()=>{ const p=activeProfile(); p.mode=p.mode==='little'?'pro':'little'; persist(); sndPop(); syncSettings(); };
+$('setMode').onclick=()=>{ const p=activeProfile(); p.mode=p.mode==='little'?'pro':'little'; if(!p.learn.total) p.learn=newLearn(p.mode); persist(); sndPop(); syncSettings(); };
+$('setLearn').onclick=()=>{ const p=activeProfile(); p.learn.on=!p.learn.on; persist(); sndPop(); syncSettings(); };
+$('setReport').onclick=()=>{ sndPop(); openReport(); };
+$('reportClose').onclick=()=>{ sndPop(); $('learnPanel').classList.remove('on'); };
 $('setSwitch').onclick=()=>{ sndPop(); $('settingsPanel').classList.remove('on'); openProfilePicker(); };
 /* hold-to-erase (parent gate: 3 second press) */
 function holdToErase(btn,fn){

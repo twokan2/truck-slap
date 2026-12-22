@@ -15,7 +15,7 @@ function loadSave(){
       if(s&&s.version===1&&s.profiles){
         SAVE=s;
         // fill in fields that older saves don't have yet
-        Object.values(SAVE.profiles).forEach(p=>{ const d=newProfile(p.name||'CHAMP',p.mode); for(const k in d) if(p[k]===undefined) p[k]=d[k]; });
+        Object.values(SAVE.profiles).forEach(p=>{ const d=newProfile(p.name||'CHAMP',p.mode); for(const k in d) if(p[k]===undefined) p[k]=d[k]; for(const k in d.learn) if(p.learn[k]===undefined) p.learn[k]=d.learn[k]; });
       }
     }
   }catch(e){}
@@ -47,7 +47,7 @@ function warnSaveFailed(){
 }
 function newProfile(name,mode){
   return {name:name.toUpperCase(),mode:mode||'little',built:{},stars:{},paint:{},decals:{},photos:[],
-    muted:false,voice:true,lastBuilt:null};
+    muted:false,voice:true,lastBuilt:null,missionPay:3,learn:newLearn(mode||'little')};
 }
 function createProfile(name,mode){
   const ids=Object.keys(SAVE.profiles);
@@ -83,8 +83,8 @@ function savePhoto(dataUrl){
 
 /* ============================================================
    BUILDER LEVELS — progression that advances a growing kid.
-   XP from every build; levels quietly raise the challenge
-   (fainter ghosts, tighter snaps, memory builds) in Pro mode.
+   XP from builds, questions and driving missions. Every level
+   raises the building challenge in Pro mode (see BUILD_LEVELS).
 ============================================================ */
 const LEVELS=[
   {xp:0,  name:'ROOKIE WRENCH'},
@@ -104,6 +104,18 @@ function levelInfo(xp){
     pct: next?Math.min(100,Math.round((xp-cur.xp)/(next.xp-cur.xp)*100)):100,
     toNext: next?next.xp-xp:0};
 }
+/* o = outline strength, tol = how close a drop must be (800-wide stage),
+   mem = seconds of outline before building from memory,
+   decoys = tray parts that belong to a different vehicle */
+const BUILD_LEVELS=[
+  {o:.9, tol:95},
+  {o:.7, tol:82},
+  {o:.5, tol:70},
+  {o:.3, tol:60},
+  {o:.9, tol:80,mem:8},
+  {o:.9, tol:70,mem:6,decoys:1},
+  {o:.9, tol:60,mem:5,decoys:2},
+];
 function addXP(amount){
   const p=activeProfile(); if(!p)return null;
   const before=levelInfo(p.xp).n;

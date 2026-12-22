@@ -3,7 +3,7 @@
    Bump CACHE on every deploy so kids' iPads pick up new content.
    The game has zero network needs after first load.
 ============================================================ */
-const CACHE='bcg-v4.3.0';
+const CACHE='bcg-v4.4.0';
 const SHELL=[
   './',
   'index.html',
@@ -14,6 +14,7 @@ const SHELL=[
   'js/save.js',
   'js/speech.js',
   'js/fx.js',
+  'js/learn.js',
   'js/surprises.js',
   'js/paint.js',
   'js/photo.js',

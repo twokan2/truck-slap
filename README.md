@@ -23,6 +23,7 @@ js/
   save.js             localStorage persistence, up to 4 sibling profiles
   speech.js           spoken encouragement (Web Speech API, optional polish)
   fx.js               fireworks/confetti canvas + cheer banner
+  learn.js            reading + math questions, adaptive steps, part facts, progress report
   surprises.js        tap-surprise reactions on finished vehicles
   paint.js            Paint Shop (recolor parts, drag-on decals)
   photo.js            Photo mode + Trophy Garage (share/save PNGs)
@@ -103,6 +104,24 @@ firebase deploy
 - localStorage writes are try/caught (private browsing throws).
 - Home-screen installs get a separate storage partition from the Safari tab —
   progress won't carry across; build in the installed app.
+
+## Learning
+
+Finishing a vehicle asks one reading and one math question before the finale
+("turn the key", "fuel it up"). Each subject has 8 steps:
+
+- **Reading:** match letters, first letters, short words, look-alike words, missing
+  vowel, spell short words, spell longer words (and the child's own name), read a sentence
+- **Math:** count to 5, count to 10, what comes next, add to 5, how many more,
+  take away, add and take away to 10, numbers to 20
+
+Each child has their own step per subject. Five first-try answers in a row move up; two misses
+in a row (or one right in four) move down. In simulation that settles near 70% right first try.
+Misses give help, then show the answer; missed words come back later. There is no timer or fail
+state. Grown-ups: gear, then **Learning progress** to see or change steps, or turn questions off.
+Little Builder starts with questions off. No accounts, no ads; progress stays on the device.
+
+Building also gets harder at every level (`BUILD_LEVELS` in `save.js`) and eases off after a struggle.
 
 ## Tests
 

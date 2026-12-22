@@ -18,18 +18,23 @@ function drvLater(fn,ms){ DRV.timers.push(setTimeout(fn,ms)); }   // all cancell
 /* ---------- missions: optional goals that feed the XP ladder.
    No fail state, no timer — finish 3 and it's free play. ---------- */
 const MISSIONS=[
-  {type:'car',  goal:3, label:v=>v?'SQUASH 3 CARS!':'CRUSH 3 CARS!'},
-  {type:'jump', goal:2, label:()=>'LAND 2 BIG JUMPS!'},
-  {type:'smash',goal:4, label:()=>'SMASH 4 THINGS!'},
+  {type:'car',  min:2,max:4, label:(n,v)=>(v?'SQUASH ':'CRUSH ')+n+' CARS!'},
+  {type:'jump', min:2,max:3, label:n=>`LAND ${n} BIG JUMPS!`},
+  {type:'smash',min:3,max:5, label:n=>`SMASH ${n} THINGS!`},
 ];
 function newMission(){
   if(DRV.missionsDone>=3){ DRV.mission=null; missionChip('FREE PLAY! 🎉',true); drvLater(()=>missionChip(''),2600); return; }
   const pool=MISSIONS.filter(m=>m.type!==DRV.lastMission);
   const m=pool[Math.floor(Math.random()*pool.length)];
   DRV.lastMission=m.type;
-  DRV.mission={type:m.type,goal:m.goal,count:0,label:m.label(DRV.isDino)};
-  missionChip(`⭐ ${DRV.mission.label} 0/${DRV.mission.goal}`);
+  // builders who are adding get the goal as a sum to work out; others count to it
+  const L=learnState(), goal=m.min+Math.floor(Math.random()*(m.max-m.min+1));
+  const a=1+Math.floor(Math.random()*(goal-1)), sum=!!(L&&L.on&&L.m.lvl>=4);
+  DRV.mission={type:m.type,goal,count:0,label:m.label(sum?`${a} + ${goal-a}`:goal,DRV.isDino),sum:sum?[a,goal-a]:null};
+  missionChip(missionText(DRV.mission));
+  say('Mission! '+DRV.mission.label.toLowerCase().replace('+','plus'),{force:true});
 }
+const missionText=m=>`⭐ ${m.label} ${m.sum?'· '+m.count:m.count+'/'+m.goal}`;
 function missionChip(txt,pop){
   const el=document.getElementById('missionChip');
   el.textContent=txt;
@@ -43,13 +48,18 @@ function missionTick(type){
   if(m.count>=m.goal){
     DRV.mission=null; DRV.missionsDone++;
     sndFanfare();
-    const r=addXP(10);
-    missionChip(`MISSION DONE! +10 XP ⬆`,true);
+    // three paid missions per build: building is what moves a builder up
+    const p=activeProfile(), pay=p.missionPay>0; if(pay) p.missionPay--;
+    const r=pay?addXP(10):null;
+    const eq=m.sum?`${m.sum[0]} + ${m.sum[1]} = ${m.goal}! `:'';
+    missionChip(eq+(pay?'MISSION DONE! +10 XP ⬆':'MISSION DONE! 🎉'),true);
+    say((m.sum?`${m.goal}! ${m.sum[0]} plus ${m.sum[1]} is ${m.goal}.`:`${m.goal}!`)+' Mission done!',{force:true});
     burst(innerWidth/2,innerHeight*0.3,true);
     if(r&&r.leveledUp) drvLater(()=>missionChip(`⬆ LEVEL ${r.level.n} — ${r.level.name}!`,true),1400);
     drvLater(newMission,3200);
   }else{
-    missionChip(`⭐ ${m.label} ${m.count}/${m.goal}`,true);
+    missionChip(missionText(m),true);
+    say(String(m.count),{force:true});
     sndSparkle();
   }
 }
