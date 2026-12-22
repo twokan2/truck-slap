@@ -12,20 +12,38 @@ function loadSave(){
     const raw=localStorage.getItem(SAVE_KEY);
     if(raw){
       const s=JSON.parse(raw);
-      if(s&&s.version===1&&s.profiles) SAVE=s;
+      if(s&&s.version===1&&s.profiles){
+        SAVE=s;
+        // fill in fields that older saves don't have yet
+        Object.values(SAVE.profiles).forEach(p=>{ const d=newProfile(p.name||'CHAMP',p.mode); for(const k in d) if(p[k]===undefined) p[k]=d[k]; });
+      }
     }
   }catch(e){}
   return SAVE;
 }
 function persist(){
-  try{ localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE)); }
-  catch(e){
-    // Quota hit? Photos are the only big payload — drop the oldest and retry once.
-    try{
-      const p=activeProfile();
-      if(p&&p.photos&&p.photos.length){ p.photos.shift(); localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE)); }
-    }catch(e2){}
+  // Progress must never be lost to a full disk: photos are the only big
+  // payload, so give up the oldest ones until the save fits.
+  for(;;){
+    try{ localStorage.setItem(SAVE_KEY,JSON.stringify(SAVE)); return true; }
+    catch(e){
+      const p=photoToDrop();
+      if(!p){ warnSaveFailed(); return false; }
+      p.photos.shift();
+    }
   }
+}
+/* whose oldest photo goes first: the builder playing now, then whoever has most */
+function photoToDrop(){
+  const a=activeProfile();
+  if(a&&a.photos&&a.photos.length>1) return a;
+  const all=Object.values(SAVE.profiles).filter(p=>p.photos&&p.photos.length);
+  return all.sort((x,y)=>y.photos.length-x.photos.length)[0]||null;
+}
+let saveWarned=false;
+function warnSaveFailed(){
+  if(saveWarned)return; saveWarned=true;
+  const el=document.getElementById('saveWarn'); if(el) el.classList.add('on');
 }
 function newProfile(name,mode){
   return {name:name.toUpperCase(),mode:mode||'little',built:{},stars:{},paint:{},decals:{},photos:[],
@@ -57,10 +75,10 @@ function profileCount(){ return Object.keys(SAVE.profiles).length; }
 /* convenience accessors for the active profile */
 function pGet(field,vid){ const p=activeProfile(); return p?(vid===undefined?p[field]:(p[field]||{})[vid]):undefined; }
 function savePhoto(dataUrl){
-  const p=activeProfile(); if(!p)return;
+  const p=activeProfile(); if(!p)return false;
   p.photos.push({url:dataUrl,ts:Date.now()});
   while(p.photos.length>MAX_PHOTOS) p.photos.shift();
-  persist();
+  return persist()&&p.photos.some(ph=>ph.url===dataUrl);
 }
 
 /* ============================================================

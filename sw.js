@@ -3,7 +3,7 @@
    Bump CACHE on every deploy so kids' iPads pick up new content.
    The game has zero network needs after first load.
 ============================================================ */
-const CACHE='bcg-v4.2.0';
+const CACHE='bcg-v4.3.0';
 const SHELL=[
   './',
   'index.html',
@@ -27,12 +27,12 @@ const SHELL=[
 ];
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(
     caches.keys()
-      .then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))
+      .then(keys=>Promise.all(keys.filter(k=>k.startsWith('bcg-')&&k!==CACHE).map(k=>caches.delete(k))))
       .then(()=>self.clients.claim())
   );
 });

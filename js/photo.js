@@ -8,6 +8,12 @@ let photoTruck=null, photoBackdrop='garage', photoReturn='garage', photoDataUrl=
 
 function escXML(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
+const PLATE_FONT="'Arial Rounded MT Bold','Trebuchet MS',sans-serif";
+/* largest font size (≤max) at which text fits the given width */
+function fitFont(text,max,width){
+  const c=document.createElement('canvas').getContext('2d'); c.font=`bold ${max}px ${PLATE_FONT}`;
+  return Math.min(max,Math.floor(max*width/Math.max(1,c.measureText(text).width)));
+}
 function buildPhotoSVG(truck,backdrop){
   const p=activeProfile();
   const scene=PHOTO_BACKDROPS[backdrop].fn();
@@ -17,15 +23,15 @@ function buildPhotoSVG(truck,backdrop){
   const flip=truck.flip?`<g transform="translate(800,0) scale(-1,1)">${inner}</g>`:inner;
   const stars=p.stars[truck.id]||0;
   const starRow=Array.from({length:3},(_,i)=>
-    `<path transform="translate(${846+i*44} 612) scale(1.55)" d="M0,-10 L2.9,-3.2 L10,-2.6 L4.7,2.2 L6.3,9.3 L0,5.6 L-6.3,9.3 L-4.7,2.2 L-10,-2.6 L-2.9,-3.2 Z" fill="${i<stars?'#ffd23f':'#3a4460'}" stroke="#1a2233" stroke-width="1.5"/>`).join('');
+    `<path transform="translate(${832+i*42} 610) scale(1.55)" d="M0,-10 L2.9,-3.2 L10,-2.6 L4.7,2.2 L6.3,9.3 L0,5.6 L-6.3,9.3 L-4.7,2.2 L-10,-2.6 L-2.9,-3.2 Z" fill="${i<stars?'#ffd23f':'#3a4460'}" stroke="#1a2233" stroke-width="1.5"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660">
     ${scene}
     <g transform="translate(${tx} ${ty}) scale(${S})">${flip}</g>
     <rect x="0" y="560" width="1000" height="100" fill="#141a30"/>
     <rect x="14" y="572" width="972" height="76" rx="14" fill="#f6f9ff" stroke="#8a93a3" stroke-width="4"/>
     <circle cx="40" cy="610" r="6" fill="#8a93a3"/><circle cx="960" cy="610" r="6" fill="#8a93a3"/>
-    <text x="60" y="622" font-family="'Arial Rounded MT Bold','Trebuchet MS',sans-serif" font-weight="bold" font-size="40" fill="#1a2233">${escXML(p.name)}</text>
-    <text x="500" y="622" text-anchor="middle" font-family="'Arial Rounded MT Bold','Trebuchet MS',sans-serif" font-weight="bold" font-size="30" fill="#c2410c">${escXML(truck.name)}</text>
+    <text x="60" y="622" font-family="'Arial Rounded MT Bold','Trebuchet MS',sans-serif" font-weight="bold" font-size="${fitFont(p.name,40,310)}" fill="#1a2233">${escXML(p.name)}</text>
+    <text x="595" y="622" text-anchor="middle" font-family="'Arial Rounded MT Bold','Trebuchet MS',sans-serif" font-weight="bold" font-size="${fitFont(truck.name,30,390)}" fill="#c2410c">${escXML(truck.name)}</text>
     ${starRow}
   </svg>`;
 }
@@ -44,7 +50,7 @@ function rasterize(svgStr,w,h){
 async function renderPhoto(){
   try{
     const c=await rasterize(buildPhotoSVG(photoTruck,photoBackdrop),800,528);
-    photoDataUrl=c.toDataURL('image/png');
+    photoDataUrl=c.toDataURL('image/jpeg',.88);   // a fraction of PNG size, so storage lasts
     document.getElementById('photoPreview').src=photoDataUrl;
   }catch(e){ photoDataUrl=null; }
 }
@@ -64,22 +70,23 @@ function openPhotoMode(truck,returnTo){
   sndShutter();
   renderPhoto();
 }
+function photoExt(u){ return u.startsWith('data:image/png')?'.png':'.jpg'; }
 async function sharePhoto(dataUrl,name){
   try{
     const blob=await (await fetch(dataUrl)).blob();
-    const file=new File([blob],(name||'build')+'.png',{type:'image/png'});
+    const file=new File([blob],(name||'build')+photoExt(dataUrl),{type:blob.type});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       await navigator.share({files:[file],title:'Build & Crush Garage'});
       return;
     }
   }catch(e){ if(e&&e.name==='AbortError')return; }
   const a=document.createElement('a');
-  a.href=dataUrl; a.download=(name||'build')+'.png';
+  a.href=dataUrl; a.download=(name||'build')+photoExt(dataUrl);
   document.body.appendChild(a); a.click(); a.remove();
 }
 document.getElementById('photoSave').addEventListener('click',()=>{
   if(!photoDataUrl)return;
-  savePhoto(photoDataUrl);
+  if(!savePhoto(photoDataUrl)){ sndNope(); cheerText('NO ROOM<br><span class="nm">TRY SHARE!</span>'); return; }
   sndFanfare(); confettiPuff(innerWidth/2,innerHeight/2);
   cheerText('SAVED TO<br><span class="nm">TROPHY GARAGE!</span>');
 });
@@ -88,7 +95,7 @@ document.getElementById('photoShare').addEventListener('click',()=>{
 });
 document.getElementById('photoBack').addEventListener('click',()=>{
   sndPop();
-  if(photoReturn==='finale'){ show(null); document.getElementById('finale').classList.add('on'); }
+  if(photoReturn==='finale')backToFinale();
   else if(photoReturn==='paint'){ show('paintShop'); }
   else { renderGarage(); show('garageScreen'); }
 });

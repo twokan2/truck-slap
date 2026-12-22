@@ -1,7 +1,7 @@
 {
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "**/.*", "legacy/**", "README.md"],
+    "ignore": ["firebase.json", "**/.*", "legacy/**", "tests/**", "node_modules/**", "package*.json", "README.md"],
     "headers": [
       {
         "source": "sw.js",

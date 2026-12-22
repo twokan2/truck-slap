@@ -17,7 +17,7 @@ function wheel(cx,cy,r,rim='#cdd6e3',style='lug'){
   ${hub}`;
 }
 function hexPts(cx,cy,r){let p=[];for(let i=0;i<6;i++){const a=i/6*Math.PI*2-Math.PI/2;p.push(`${(cx+Math.cos(a)*r).toFixed(1)},${(cy+Math.sin(a)*r).toFixed(1)}`)}return p.join(' ')}
-function dinoEye(cx,cy,r=15){return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" ${STK}/><circle cx="${cx+r*.3}" cy="${cy+r*.15}" r="${r*.45}" fill="#1a2233"/><circle cx="${cx+r*.42}" cy="${cy-r*.1}" r="${r*.16}" fill="#fff"/>`}
+function dinoEye(cx,cy,r=15){return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" data-tint="#fff" ${STK}/><circle cx="${cx+r*.3}" cy="${cy+r*.15}" r="${r*.45}" fill="#1a2233"/><circle cx="${cx+r*.42}" cy="${cy-r*.1}" r="${r*.16}" fill="#ffffff"/>`}
 function dinoLeg(x,top,w,h,color,toe){
   return `<path d="M${x} ${top} Q${x+w} ${top-6} ${x+w+8} ${top+h*0.45} Q${x+w+10} ${top+h*0.8} ${x+w-6} ${top+h-8} L${x+w-2} ${top+h} L${x+4} ${top+h} Q${x-8} ${top+h*0.7} ${x+2} ${top+h*0.4} Z" fill="${color}" ${STK}/>
   <polygon points="${x+2},${top+h} ${x+12},${top+h-14} ${x+22},${top+h}" fill="${toe}" ${STK3}/>
@@ -40,7 +40,7 @@ const TRUCKS = [
     {id:'bumperF', label:'Bumper', svg:`<rect x="666" y="358" width="62" height="24" rx="11" fill="#111827" ${STK}/><circle cx="722" cy="370" r="7" fill="#dc2626" ${STK}/>`},
     {id:'door', label:'Door', svg:`<rect x="330" y="262" width="132" height="102" rx="13" fill="#fb923c" ${STK}/><rect x="341" y="271" width="110" height="44" rx="9" fill="#bae6fd" ${STK}/><rect x="350" y="328" width="36" height="9" rx="4" fill="#7c2d12"/>`},
     {id:'roof', label:'Soft Top', svg:`<path d="M298 252 L322 170 Q331 156 352 156 L520 156 Q546 156 554 174 L578 252 Z" fill="#3f3f46" ${STK}/><line x1="350" y1="170" x2="338" y2="248" stroke="#27272a" stroke-width="4"/><line x1="470" y1="166" x2="478" y2="248" stroke="#27272a" stroke-width="4"/>`},
-    {id:'spare', label:'Spare Tire', svg:`<circle cx="124" cy="306" r="48" fill="#222a38" ${STK}/><circle cx="124" cy="306" r="26" fill="#cdd6e3" ${STK}/><circle cx="124" cy="306" r="9" fill="#5b6573"/>`},
+    {id:'spare', label:'Spare Tire', svg:`<circle cx="124" cy="306" r="48" fill="#222a38" ${STK}/><circle cx="124" cy="306" r="26" fill="#cdd6e3" data-tint="#cdd6e3" ${STK}/><circle cx="124" cy="306" r="9" fill="#5b6573"/>`},
     {id:'wheelR', label:'Rear Wheel', svg: wheel(225,400,72)},
     {id:'wheelF', label:'Front Wheel', svg: wheel(565,400,72)},
   ]
@@ -65,8 +65,8 @@ const TRUCKS = [
     {id:'body', label:'Steel Body', svg:`<path d="M112 330 L388 176 L706 252 L706 388 L112 388 Z" fill="#cbd5e1" ${STK}/><line x1="388" y1="180" x2="392" y2="384" stroke="#94a3b8" stroke-width="4"/><line x1="540" y1="214" x2="540" y2="384" stroke="#94a3b8" stroke-width="4"/>`},
     {id:'window', label:'Window Strip', svg:`<path d="M150 320 L384 192 L520 224 L520 268 L196 304 Z" fill="#0f172a" ${STK}/><path d="M170 312 L380 200" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" fill="none"/>`},
     {id:'bedcover', label:'Bed Cover', svg:`<path d="M396 196 L548 230 L548 252 L396 222 Z" fill="#475569" ${STK}/>`},
-    {id:'lightF', label:'Light Bar', svg:`<path d="M392 178 L706 254 L706 268 L392 192 Z" fill="#e0f2fe" stroke="#1a2233" stroke-width="4"/><path d="M398 184 L700 258" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round"/>`},
-    {id:'lightR', label:'Tail Light', svg:`<rect x="106" y="324" width="18" height="62" rx="8" fill="#ef4444" ${STK}/>`},
+    {id:'lightF', label:'Light Bar', svg:`<rect x="104" y="326" width="24" height="46" rx="9" fill="#e0f2fe" ${STK}/><line x1="116" y1="336" x2="116" y2="362" stroke="#7dd3fc" stroke-width="6" stroke-linecap="round"/>`},
+    {id:'lightR', label:'Tail Light', svg:`<rect x="694" y="262" width="18" height="62" rx="8" fill="#ef4444" ${STK}/>`},
     {id:'skirt', label:'Armor Trim', svg:`<path d="M112 388 L706 388 L706 416 L640 416 A58 58 0 0 0 524 416 L288 416 A58 58 0 0 0 172 416 L112 416 Z" fill="#334155" ${STK}/>`},
     {id:'archF', label:'Fender F', svg:`<path d="M514 414 A66 66 0 0 1 646 414 L630 414 A50 50 0 0 0 530 414 Z" fill="#1e293b" ${STK}/>`},
     {id:'archR', label:'Fender R', svg:`<path d="M164 414 A66 66 0 0 1 296 414 L280 414 A50 50 0 0 0 180 414 Z" fill="#1e293b" ${STK}/>`},
@@ -275,7 +275,7 @@ function baseTint(svg){
   if(m) return m[1];
   const re=/fill="(#[0-9a-fA-F]{6})"/g; let f;
   while((f=re.exec(svg))){ if(f[1]!==INK) return f[1]; }
-  return null;
+  return svg.includes('fill="#fff"')?'#fff':null;   // all-white parts (teeth)
 }
 function tintSVG(svg,color){
   if(!color) return svg;
@@ -289,6 +289,22 @@ function renderVehicleSVG(truck,paintMap,decals){
   const parts=truck.parts.map(p=>`<g data-part="${p.id}">${tintSVG(p.svg,paintMap[p.id])}</g>`).join('');
   const dec=decals.map((d,i)=>DECALS[d.d]?`<g class="decal" data-decal="${i}" transform="translate(${d.x} ${d.y}) scale(${d.s||1}) rotate(${d.r||0})">${DECALS[d.d].svg}</g>`:'').join('');
   return parts+dec;
+}
+/* Parts that look exactly alike (front/rear wheels, legs, fenders) are
+   interchangeable: same shapes, same colors, same size. */
+function partLook(part,bbox){
+  const tags=(part.svg.match(/<\w+/g)||[]).join(''), fills=(part.svg.match(/fill="[^"]+"/g)||[]).join('');
+  return tags+fills+Math.round(bbox.w)+'x'+Math.round(bbox.h);
+}
+/* Headlight positions in 800x520 vehicle space, read from the art itself */
+function headlights(truck){
+  const lamp=truck.parts.find(p=>/^(grille|guard|lightF)$/.test(p.id));
+  if(!lamp) return [];
+  const mx=x=>truck.flip?800-x:x;
+  const spots=[...lamp.svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map(m=>({x:mx(+m[1]),y:+m[2],r:+m[3]}));
+  if(spots.length) return spots;
+  const r=lamp.svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/);
+  return r?[{x:mx(+r[1]+r[3]/2),y:+r[2]+r[4]/2,r:10}]:[];
 }
 function isDinoVehicle(truck){ return !truck.parts.some(p=>/wheel/i.test(p.id)); }
 /* Little Builder: the ~7 biggest parts (plus anything iconic) are draggable, rest auto-place */

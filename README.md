@@ -103,3 +103,9 @@ firebase deploy
 - localStorage writes are try/caught (private browsing throws).
 - Home-screen installs get a separate storage partition from the Safari tab —
   progress won't carry across; build in the installed app.
+
+## Tests
+
+`npm install && npx playwright install chromium && npm test` plays the game in a real browser
+(drags parts, drives, paints, takes photos, fills storage, goes offline) at iPad and iPhone sizes.
+The same tests run on GitHub for every pull request. Only the tests need an install; the game does not.
