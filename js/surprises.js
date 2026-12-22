@@ -29,14 +29,14 @@ function svgPuff(svgRoot,x,y,color){
 function svgFlash(svgRoot,x,y,r){
   const c=document.createElementNS(NSVG,'circle');
   c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',r||34);
-  c.setAttribute('fill','#fffbe6');c.setAttribute('opacity','.95');
+  c.setAttribute('pointer-events','none');c.setAttribute('fill','#fffbe6');c.setAttribute('opacity','.95');
   svgRoot.appendChild(c);
   c.animate([{opacity:.95},{opacity:0}],{duration:420,iterations:2}).onfinish=()=>c.remove();
   setTimeout(()=>c.remove(),900);
 }
 
 function doSurprise(svgRoot,truck,g,pid){
-  const c=partCenter(g);
+  const c=partCenter(g), layer=g.parentNode;   // effects share the part's own coordinates (flipped trucks too)
   if(/wheel|spare/i.test(pid)){
     sndSqueak();
     animPart(g,[{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],550);
@@ -44,7 +44,7 @@ function doSurprise(svgRoot,truck,g,pid){
   }
   if(/pipes|stacks/i.test(pid)){
     sndPutt();
-    svgPuff(svgRoot,c.x,c.b.y,'#cfd6e4');
+    svgPuff(layer,c.x,c.b.y,'#cfd6e4');
     return true;
   }
   if(truck.cat==='dino'&&/jaw|head/i.test(pid)){
@@ -61,7 +61,7 @@ function doSurprise(svgRoot,truck,g,pid){
   }
   if(/grille|light|beacon|guard/i.test(pid)){
     hornFor(truck.id)();
-    svgFlash(svgRoot,c.x,c.y,Math.max(c.b.width,c.b.height)*.5+14);
+    svgFlash(layer,c.x,c.y,Math.max(c.b.width,c.b.height)*.5+14);
     return true;
   }
   if(/cone/i.test(pid)){
@@ -87,7 +87,7 @@ function attachSurprises(svgRoot,truck){
     let el=e.target;
     while(el&&el!==svgRoot&&!(el.dataset&&el.dataset.part)) el=el.parentNode;
     if(el&&el!==svgRoot&&el.dataset&&el.dataset.part){
-      if(doSurprise(svgRoot,truck,el,el.dataset.part)) e.stopPropagation();
+      doSurprise(svgRoot,truck,el,el.dataset.part);
     }
   });
 }

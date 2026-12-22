@@ -10,8 +10,10 @@ const DRV={
   wx:0, vx:0, yOff:0, vy:0, air:false, pitch:0, wheels:[], legs:[],
   holdL:false, holdR:false, pointers:{}, props:[], segs:{}, t:0, lastTs:0,
   strideAcc:0, smokeAcc:0, lastSkid:0, shakeT:0, isDino:false, S:0.56, baseY:0,
-  mission:null, missionsDone:0,
+  mission:null, missionsDone:0, lastMission:null, timers:[],
+  ramp:null, jumped:false, x0:30, x1:430,
 };
+function drvLater(fn,ms){ DRV.timers.push(setTimeout(fn,ms)); }   // all cancelled when he taps DONE
 
 /* ---------- missions: optional goals that feed the XP ladder.
    No fail state, no timer — finish 3 and it's free play. ---------- */
@@ -21,9 +23,10 @@ const MISSIONS=[
   {type:'smash',goal:4, label:()=>'SMASH 4 THINGS!'},
 ];
 function newMission(){
-  if(DRV.missionsDone>=3){ DRV.mission=null; missionChip('FREE PLAY! 🎉',true); setTimeout(()=>missionChip(''),2600); return; }
-  const pool=MISSIONS.filter(m=>!DRV.mission||m.type!==DRV.mission.type);
+  if(DRV.missionsDone>=3){ DRV.mission=null; missionChip('FREE PLAY! 🎉',true); drvLater(()=>missionChip(''),2600); return; }
+  const pool=MISSIONS.filter(m=>m.type!==DRV.lastMission);
   const m=pool[Math.floor(Math.random()*pool.length)];
+  DRV.lastMission=m.type;
   DRV.mission={type:m.type,goal:m.goal,count:0,label:m.label(DRV.isDino)};
   missionChip(`⭐ ${DRV.mission.label} 0/${DRV.mission.goal}`);
 }
@@ -43,8 +46,8 @@ function missionTick(type){
     const r=addXP(10);
     missionChip(`MISSION DONE! +10 XP ⬆`,true);
     burst(innerWidth/2,innerHeight*0.3,true);
-    if(r&&r.leveledUp) setTimeout(()=>missionChip(`⬆ LEVEL ${r.level.n} — ${r.level.name}!`,true),1400);
-    setTimeout(newMission,3200);
+    if(r&&r.leveledUp) drvLater(()=>missionChip(`⬆ LEVEL ${r.level.n} — ${r.level.name}!`,true),1400);
+    drvLater(newMission,3200);
   }else{
     missionChip(`⭐ ${m.label} ${m.count}/${m.goal}`,true);
     sndSparkle();
@@ -103,6 +106,7 @@ function genSegment(si){
   for(let i=0;i<n;i++){
     let x=base+150+Math.random()*(DRV_SEG-400);
     if(used.some(u=>Math.abs(u-x)<330)){ continue; }
+    if(Math.abs(x+100-(DRV.wx+230))<520){ continue; }   // never spawn on top of the truck
     used.push(x);
     const type=kinds[Math.floor(Math.random()*kinds.length)];
     const p={type,x,hue:Math.floor(Math.random()*4),done:false,hits:{},el:null,seg:si};
@@ -130,6 +134,9 @@ function buildDriveVehicle(truck){
   let inner=renderVehicleSVG(truck,p.paint[truck.id],(p.decals||{})[truck.id]);
   if(truck.flip) inner=`<g transform="translate(800,0) scale(-1,1)">${inner}</g>`;
   document.getElementById('dvVehInner').innerHTML=inner;
+  // real front/back edges, so contact happens where the art touches
+  try{ const b=document.getElementById('dvVehInner').getBBox(); DRV.x0=b.x*DRV.S; DRV.x1=(b.x+b.width)*DRV.S; }catch(e){}
+  attachSurprises(document.getElementById('dvVehInner'),truck);
   DRV.wheels=[]; DRV.legs=[];
   document.querySelectorAll('#dvVehInner [data-part]').forEach(g=>{
     const pid=g.dataset.part;
@@ -151,9 +158,10 @@ function openDrive(truck,from){
   DRV.wx=0; DRV.vx=0; DRV.yOff=0; DRV.vy=0; DRV.air=false; DRV.pitch=0;
   DRV.props=[]; DRV.segs={}; DRV.holdL=DRV.holdR=false; DRV.pointers={};
   DRV.t=0; DRV.lastTs=0; DRV.strideAcc=0;
-  DRV.mission=null; DRV.missionsDone=0;
+  DRV.mission=null; DRV.missionsDone=0; DRV.lastMission=null; DRV.ramp=null; DRV.jumped=false;
+  DRV.timers.forEach(clearTimeout); DRV.timers=[];
   missionChip('');
-  setTimeout(()=>{ if(DRV.on&&!DRV.mission) newMission(); },4000);
+  drvLater(()=>{ if(!DRV.mission) newMission(); },4000);
   DRV.S=0.56; DRV.baseY=DRV_GROUND-472*DRV.S;
   speechSuppressed=true;
   const isDino=DRV.isDino;
@@ -171,22 +179,27 @@ function openDrive(truck,from){
     <g id="dvProps"></g>
     <g id="dvFx"></g>
     <g id="dvVeh"><g id="dvVehInner"></g></g>`;
-  buildDriveVehicle(truck);
   driveEl.classList.add('on');
+  fitDrive();
+  buildDriveVehicle(truck);   // after it's visible: getBBox needs layout
   document.getElementById('driveHints').classList.add('show');
-  setTimeout(()=>document.getElementById('driveHints').classList.remove('show'),3500);
+  drvLater(()=>document.getElementById('driveHints').classList.remove('show'),3500);
   if(!isDino){ engineStart(); sndRev(); } else { roar(84,1.2,.22); }
   DRV.raf=requestAnimationFrame(driveFrame);
 }
+function fitDrive(){ fitScene(driveStage,390,620,DRV_GROUND,DRV.isDino); }
+addEventListener('resize',()=>{ if(DRV.on) fitDrive(); });
 function closeDrive(){
   DRV.on=false;
+  DRV.timers.forEach(clearTimeout); DRV.timers=[];
+  document.getElementById('driveHints').classList.remove('show');
   missionChip('');
   cancelAnimationFrame(DRV.raf);
   engineStop();
   speechSuppressed=false;
   driveEl.classList.remove('on');
   sndPop();
-  if(DRV.from==='finale'){ document.getElementById('finale').classList.add('on'); }
+  if(DRV.from==='finale')backToFinale();
   else { renderGarage(); show('garageScreen'); }
 }
 
@@ -197,25 +210,26 @@ function drvRecount(){
   DRV.holdL=l; DRV.holdR=r;
 }
 driveEl.addEventListener('pointerdown',e=>{
-  if(e.target.closest&&e.target.closest('#driveDone'))return;
+  if(e.target.closest&&e.target.closest('button'))return;
   DRV.pointers[e.pointerId]=(e.clientX<innerWidth/2)?'L':'R';
   drvRecount();
 });
-['pointerup','pointercancel'].forEach(ev=>driveEl.addEventListener(ev,e=>{ delete DRV.pointers[e.pointerId]; drvRecount(); }));
+['pointerup','pointercancel'].forEach(ev=>addEventListener(ev,e=>{ delete DRV.pointers[e.pointerId]; drvRecount(); }));
+const drvRelease=()=>{ DRV.pointers={}; drvRecount(); };   // no stuck throttle after an app switch
+addEventListener('blur',drvRelease); document.addEventListener('visibilitychange',drvRelease);
 document.getElementById('driveDone').addEventListener('click',closeDrive);
 
 /* ---------- physics + render loop ---------- */
 function drvScreenPos(wxPt,wyPt){
-  // world→client coords for canvas fireworks (viewBox slice mapping)
-  const r=driveStage.getBoundingClientRect();
-  const sc=Math.max(r.width/1000,r.height/560);
-  return {x:r.left+r.width/2+(wxPt-500)*sc, y:r.top+r.height/2+(wyPt-280)*sc};
+  // scene→client coords for canvas fireworks
+  const m=driveStage.getScreenCTM();
+  return {x:wxPt*m.a+m.e, y:wyPt*m.d+m.f};
 }
 function driveFrame(ts){
   if(!DRV.on)return;
   if(!DRV.lastTs)DRV.lastTs=ts;
   let dt=Math.min((ts-DRV.lastTs)/1000,.05); DRV.lastTs=ts; DRV.t+=dt;
-  const D=DRV, veh={front:D.wx+430, back:D.wx+30, cx:D.wx+230};
+  const D=DRV, veh={front:D.wx+D.x1, back:D.wx+D.x0, cx:D.wx+230};
 
   /* throttle */
   const ACC=760, REV=-520, FRIC=420, VMAX=640, VMIN=-330;
@@ -231,24 +245,28 @@ function driveFrame(ts){
   }
 
   /* ramps & gravity */
-  let groundOff=0, slopePitch=0;
+  const RAMP_W=190, RAMP_H=85;
+  let slopePitch=0;
   if(!D.air){
-    for(const p of D.props){
-      if(p.type!=='ramp')continue;
-      const rel=veh.cx-p.x;
-      if(rel>0&&rel<190){ groundOff=-85*(rel/190); slopePitch=-15; }
-      if(rel>=190&&rel<210&&D.yOff>-84&&D.vx>220){ // launched off the lip
-        D.air=true; D.vy=-Math.abs(D.vx)*0.45; D.yOff=-85;
-        sndBoing();
+    const nextCx=veh.cx+D.vx*dt;
+    if(!D.ramp&&D.vx>0) D.ramp=D.props.find(p=>p.type==='ramp'&&veh.cx<=p.x&&nextCx>p.x)||null;   // climbs from the low end only
+    if(D.ramp){
+      const rel=nextCx-D.ramp.x;
+      if(rel<=0){ D.ramp=null; D.yOff=0; }
+      else if(rel<RAMP_W){ D.yOff=-RAMP_H*(rel/RAMP_W); slopePitch=-15; }
+      else{ // over the lip: fast = launch, slow = drop off the end
+        D.ramp=null; D.air=true; D.yOff=-RAMP_H;
+        D.jumped=D.vx>220; D.vy=D.jumped?-D.vx*0.45:0;
+        if(D.jumped) sndBoing();
       }
-    }
-    if(!D.air) D.yOff=groundOff;
+    }else D.yOff=0;
   }else{
     D.vy+=1500*dt; D.yOff+=D.vy*dt;
-    slopePitch=Math.max(-14,Math.min(10,D.vy*.02));
+    slopePitch=Math.max(-24,Math.min(18,D.vy*.035));
     if(D.yOff>=0){ // touchdown
       D.air=false; D.yOff=0; D.vy=0; sndThump();
-      missionTick('jump');
+      if(D.jumped) missionTick('jump');
+      D.jumped=false;
       svgPuff(document.getElementById('dvFx'),340+60,DRV_GROUND-4,D.isDino?'#caa97a':'#8a93a3');
       const inner=document.getElementById('dvVehInner');
       inner.style.transformBox='fill-box';
@@ -280,13 +298,18 @@ function driveFrame(ts){
   for(const p of D.props){
     if(p.done)continue;
     if(p.type==='car'){
-      if(spd>150&&((D.vx>0&&Math.abs(veh.front-(p.x+40))<58)||(D.vx<0&&Math.abs(veh.back-(p.x+170))<58))){
+      const touching=D.yOff>-75&&veh.front>p.x+30&&veh.back<p.x+170;   // higher than that = flying over
+      if(touching&&spd<=150&&!(D.air&&D.vy>0)){
+        // too slow to crush: shove it along instead of passing through
+        p.x=veh.cx<p.x+100?veh.front-30:veh.back-170;
+        p.el.setAttribute('transform',`translate(${p.x} ${DRV_GROUND})`);
+      }else if(touching){
         p.done=true;
         const body=p.el.querySelector('.carBody');
         body.style.transformBox='fill-box'; body.style.transformOrigin='center bottom';
         body.animate([{transform:'scaleY(1)'},{transform:'scaleY(.28) scaleX(1.16)'}],{duration:240,easing:'cubic-bezier(.2,.9,.3,1)',fill:'forwards'});
         sndCrash();
-        const sp=drvScreenPos(p.x+100,DRV_GROUND-40);
+        const sp=drvScreenPos(p.x+100-camX,DRV_GROUND-40);
         burst(sp.x,sp.y,false);
         driveStage.classList.remove('dshake'); void driveStage.getBoundingClientRect(); driveStage.classList.add('dshake');
         setTimeout(()=>driveStage.classList.remove('dshake'),320);
@@ -295,7 +318,7 @@ function driveFrame(ts){
       }
     }else if(p.type==='cone'||p.type==='barrels'||p.type==='bush'){
       const w=p.type==='bush'?100:160;
-      if(spd>60&&veh.front>p.x-10&&veh.back<p.x+w+10){
+      if(spd>60&&D.yOff>-60&&veh.front>p.x-10&&veh.back<p.x+w+10){
         p.done=true;
         missionTick('smash');
         const bits=p.el.querySelectorAll('.pc');
@@ -333,7 +356,7 @@ function driveFrame(ts){
 
   const bob=D.isDino? (spd>25?Math.sin(D.t*spd*.045)*6:0) : (spd>40?Math.sin(D.t*17)*1.6:0);
   const accelPitch=D.holdR?-2.4:(D.holdL?1.8:0);
-  const pitch=slopePitch+(D.air?slopePitch:accelPitch);
+  const pitch=slopePitch+(D.air?0:accelPitch);
   document.getElementById('dvVeh').setAttribute('transform',
     `translate(${D.wx-camX} ${D.baseY+D.yOff+bob}) scale(${D.S}) rotate(${pitch} 400 440)`);
 

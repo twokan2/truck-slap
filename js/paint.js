@@ -51,13 +51,15 @@ function renderPaintTray(){
   };
 }
 function selectSwatch(btn,sel){
-  paintSel=sel; sndPop();
-  document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('sel',b===btn));
+  const off=btn.classList.contains('sel');   // tap again to put the brush down and play
+  paintSel=off?null:sel; sndPop();
+  document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('sel',b===btn&&!off));
 }
 
 /* stage interaction: recolor part / drop decal / drag decal / surprises */
 let decalDrag=null;
 paintStage.addEventListener('pointerdown',e=>{
+  if(decalDrag)return;   // second finger while moving a sticker
   // decal hit? (drag to move, hold to remove)
   let el=e.target;
   while(el&&el!==paintStage&&!(el.dataset&&el.dataset.decal!==undefined&&el.classList&&el.classList.contains('decal'))) el=el.parentNode;
@@ -70,14 +72,15 @@ paintStage.addEventListener('pointerdown',e=>{
       }
     },700)};
     const move=ev=>{
-      if(!decalDrag)return;
+      if(!decalDrag||ev.pointerId!==e.pointerId)return;
       const pt=paintPt(ev.clientX,ev.clientY);
       const d=list[idx]; if(!d)return;
       if(Math.abs(pt.x-d.x)>6||Math.abs(pt.y-d.y)>6) decalDrag.moved=true;
       d.x=Math.round(pt.x); d.y=Math.round(pt.y);
       el.setAttribute('transform',`translate(${d.x} ${d.y}) scale(${d.s||1}) rotate(${d.r||0})`);
     };
-    const up=()=>{
+    const up=ev=>{
+      if(ev.pointerId!==e.pointerId)return;
       window.removeEventListener('pointermove',move);
       window.removeEventListener('pointerup',up);
       window.removeEventListener('pointercancel',up);
@@ -116,7 +119,7 @@ paintStage.addEventListener('pointerdown',e=>{
 });
 document.getElementById('paintBack').addEventListener('click',()=>{
   sndPop();
-  if(paintReturn==='finale'){ show(null); document.getElementById('finale').classList.add('on'); }
+  if(paintReturn==='finale')backToFinale();
   else { renderGarage(); show('garageScreen'); }
 });
 document.getElementById('paintPhoto').addEventListener('click',()=>{ sndPop(); openPhotoMode(paintTruck,'paint'); });

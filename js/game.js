@@ -6,6 +6,15 @@ let playerName='', current=null, placedCount=0, totalParts=0;
 let challengeMode=false, littleMode=false, buildStart=0, timerInt=null, justUnlockedMsg='';
 let currentCat='truck', majors=null, minorQueue=[], finishingTouches=false;
 let snapFactor=1, memoryT=null;
+/* timers that belong to one build / one finale — leaving cancels them, so
+   nothing fires later on top of another screen */
+let buildTimers=[], finTimers=[];
+function buildLater(fn,ms){ buildTimers.push(setTimeout(fn,ms)); }
+function finLater(fn,ms){ finTimers.push(setTimeout(fn,ms)); }
+function endBuild(){
+  buildTimers.forEach(clearTimeout); buildTimers=[];
+  clearInterval(timerInt); clearTimeout(memoryT); cancelDrag();
+}
 
 function builtMap(){ const p=activeProfile(); return p?p.built:{}; }
 function starMap(){ const p=activeProfile(); return p?p.stars:{}; }
@@ -42,7 +51,7 @@ function openProfilePicker(){
     const card=document.createElement('div');
     card.className='profileCard';
     card.innerHTML=`<svg viewBox="40 50 740 450">${renderVehicleSVG(t,p.paint[t.id],(p.decals||{})[t.id])}</svg>
-      <div class="pname">${p.name}</div>
+      <div class="pname">${escHTML(p.name)}</div>
       <div class="psub">${built?built+' build'+(built>1?'s':''):'New builder'} · LV ${levelInfo(p.xp).n} · ${p.mode==='little'?'🧸':'🔧'}</div>`;
     card.onclick=()=>{
       setActiveProfile(id); audio(); sndYay();
@@ -83,8 +92,7 @@ $('nameInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('startBtn').c
 function onProfileReady(){
   const p=activeProfile();
   playerName=p.name;
-  setMuted(!!p.muted);
-  $('muteBtn').textContent=muted?'🔇':'🔊';
+  setMuted(!!p.muted); syncMute();
   $('garageHello').textContent=`PICK YOUR BUILD, ${playerName}!`;
   renderGarage(); show('garageScreen');
   maybeShowInstallHint();
@@ -135,12 +143,16 @@ function renderGarage(){
       if(act==='paint'){sndPop();openPaintShop(t,'garage');return;}
       if(act==='photo'){sndPop();openPhotoMode(t,'garage');return;}
       if(act==='drive'){sndPop();openDrive(t,'garage');return;}
-      (VSOUNDS[t.id]||sndRev)();               // vehicle voice, then open fast
-      setTimeout(()=>startBuild(t),260);
+      // poke a finished vehicle and that part reacts; otherwise its voice. Then open fast.
+      const g=built&&e.target.closest('[data-part]');
+      if(!(g&&doSurprise(card.querySelector('svg'),t,g,g.dataset.part))) (VSOUNDS[t.id]||sndRev)();
+      clearTimeout(openT);
+      openT=setTimeout(()=>{ if($('garageScreen').classList.contains('on')&&!DRV.on&&!$('settingsPanel').classList.contains('on')) startBuild(t); },300);
     };
     grid.appendChild(card);
   });
 }
+let openT=null;
 /* idle wiggle invite (F5) */
 setInterval(()=>{
   if(!$('garageScreen').classList.contains('on'))return;
@@ -158,6 +170,7 @@ const stage=$('stage'), tray=$('tray');
 let partBBoxes={};
 
 function startBuild(truck){
+  endBuild();
   const p=activeProfile();
   current=truck; placedCount=0; finishingTouches=false;
   totalParts=truck.parts.length;
@@ -237,16 +250,17 @@ function stagePt(clientX,clientY){
 function startDrag(e){
   if(drag)return;
   const item=e.currentTarget, pid=item.dataset.part;
+  if(!item.isConnected)return;
   const part=current.parts.find(p=>p.id===pid), b=partBBoxes[pid];
   e.preventDefault();
-  const scale=stage.getBoundingClientRect().width/800;
+  const scale=stage.getScreenCTM().a;   // true drawn size, so the part matches its slot
   const w=Math.max(40,b.w*scale), h=Math.max(30,b.h*scale);
   const ghost=document.createElement('div');
   ghost.id='dragGhost';
   ghost.innerHTML=`<svg width="${w}" height="${h}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}">${part.svg}</svg>`;
   document.body.appendChild(ghost);
   item.classList.add('dragging');
-  drag={pid,item,ghost,w,h,startRect:item.getBoundingClientRect()};
+  drag={pid,item,ghost,w,h,id:e.pointerId,startRect:item.getBoundingClientRect()};
   moveGhost(e.clientX,e.clientY);
   window.addEventListener('pointermove',onDragMove,{passive:false});
   window.addEventListener('pointerup',onDragEnd);
@@ -255,22 +269,48 @@ function startDrag(e){
   sayLabel(part.label);   // early-reader boost: hear the part name you grabbed
 }
 function moveGhost(x,y){ drag.ghost.style.transform=`translate(${x-drag.w/2}px,${y-drag.h-14}px)`; drag.lastX=x; drag.lastY=y; }
-function onDragMove(e){ e.preventDefault(); if(drag) moveGhost(e.clientX,e.clientY); }
-function onDragEnd(e){
+function onDragMove(e){ if(!drag||e.pointerId!==drag.id)return; e.preventDefault(); moveGhost(e.clientX,e.clientY); }
+function stopDragListening(){
   window.removeEventListener('pointermove',onDragMove);
   window.removeEventListener('pointerup',onDragEnd);
   window.removeEventListener('pointercancel',onDragEnd);
+}
+function cancelDrag(){
   if(!drag)return;
+  stopDragListening();
+  drag.ghost.remove(); drag.item.classList.remove('dragging'); drag=null;
+}
+/* Which slot was this dropped on? Look-alike parts may go in each other's slot:
+   the tray pieces simply swap roles. */
+function nearestSlot(pid,pt){
+  const look=id=>partLook(current.parts.find(p=>p.id===id),partBBoxes[id]);
+  const mine=look(pid);
+  let best=null;
+  tray.querySelectorAll('.trayItem').forEach(it=>{
+    const id=it.dataset.part;
+    if(id!==pid&&look(id)!==mine)return;
+    const b=partBBoxes[id], dist=Math.hypot(pt.x-b.cx,pt.y-b.cy);
+    if(!best||dist<best.dist) best={id,dist,item:it};
+  });
+  return best;
+}
+function onDragEnd(e){
+  if(!drag||e.pointerId!==drag.id)return;   // another finger or palm lifting
+  stopDragListening();
   const d=drag; drag=null;
   const px=d.lastX??e.clientX, py=(d.lastY??e.clientY)-(d.h/2+14);
   const p=stagePt(px,py);
   const b=partBBoxes[d.pid];
-  const dist=Math.hypot(p.x-b.cx,p.y-b.cy);
+  const slot=nearestSlot(d.pid,p);
   let threshold=Math.max(110, Math.max(b.w,b.h)*0.65);
   threshold*=littleMode?1.6:snapFactor;     // forgiving for littles, tighter as levels rise
-  if(dist<threshold){
+  if(e.type!=='pointercancel'&&slot&&slot.dist<threshold){
+    if(slot.id!==d.pid){
+      slot.item.dataset.part=d.pid;
+      slot.item.querySelector('.lbl').textContent=current.parts.find(q=>q.id===d.pid).label;
+    }
     d.ghost.remove(); d.item.remove();
-    placePart(d.pid,px,py);
+    placePart(slot.id,px,py);
   }else{
     const onStage=document.elementFromPoint(px,d.lastY??e.clientY);
     if(onStage && $('stageWrap').contains(onStage)){
@@ -321,12 +361,18 @@ function placePart(pid,sx,sy,auto){
     cheerText('FINISHING<br><span class="nm">TOUCHES!</span>');
     say('Finishing touches!');
     minorQueue.filter(id=>!stage.querySelector(`.placedPart[data-part="${id}"]`))
-      .forEach((id,i)=>setTimeout(()=>placePart(id,undefined,undefined,true),500+i*380));
+      .forEach((id,i)=>buildLater(()=>placePart(id,undefined,undefined,true),500+i*380));
     return;
   }
   if(placedCount===totalParts) completeBuild();
 }
 function completeBuild(){
+  recordBuild();
+  say('You built the '+titleCase(current.name)+'! Amazing!');
+  buildLater(runFinale,1300);
+}
+function recordBuild(){
+  finishingTouches=false;
   clearInterval(timerInt);
   clearTimeout(memoryT);
   const p=activeProfile();
@@ -346,9 +392,6 @@ function completeBuild(){
     current._lastStars=stars; current._lastSecs=Math.round(secs);
   } else { current._lastStars=0; }
   current._xpRes=addXP((firstTime?20:10)+(current._lastStars||0)*5);
-  persist();
-  say('You built the '+titleCase(current.name)+'! Amazing!');
-  setTimeout(()=>runFinale(),1300);
 }
 
 /* ============================================================
@@ -357,6 +400,19 @@ function completeBuild(){
 ============================================================ */
 const fin=$('finale'), fstage=$('finaleStage');
 let finRAF=null;
+function fitFinale(){ fitScene(fstage,500,620,426,isDinoVehicle(current)); }
+addEventListener('resize',()=>{ if(fin.classList.contains('on')&&current) fitFinale(); });
+function finaleVehicle(){
+  const p=activeProfile();
+  const inner=renderVehicleSVG(current,p.paint[current.id],(p.decals||{})[current.id]);
+  return current.flip?`<g transform="translate(800,0) scale(-1,1)">${inner}</g>`:inner;
+}
+/* return from paint / photo / drive: the parked hero shows its new paint */
+function backToFinale(){
+  show(null);
+  const v=fstage.querySelector('#finVeh'); if(v) v.innerHTML=finaleVehicle();
+  fin.classList.add('on');
+}
 function runFinale(){
   fin.classList.add('on');
   speechSuppressed=true;
@@ -365,15 +421,11 @@ function runFinale(){
   const isDino=isDinoVehicle(current);
   fstage.innerHTML=(isDino?dinoScene():truckScene())+victimCar()+`<g id="marksLayer"></g><g id="smokeLayer"></g><g id="finTruck"></g>`;
   const tg=fstage.querySelector('#finTruck');
-  const prof=activeProfile();
-  let inner=renderVehicleSVG(current,prof.paint[current.id],(prof.decals||{})[current.id]);
-  if(current.flip) inner=`<g transform="translate(800,0) scale(-1,1)">${inner}</g>`;
-  const beam=isDino?'':`<g id="beamG" opacity="0">
-    <polygon points="694,282 1010,236 1010,330 694,314" fill="#fff8d0" opacity=".16"/>
-    <polygon points="694,340 1010,330 1010,412 694,366" fill="#fff8d0" opacity=".12"/></g>`;
+  const beam=`<g id="beamG" opacity="0">${headlights(current).map(l=>
+    `<polygon points="${l.x},${l.y-l.r*.7} ${l.x+330},${l.y-34} ${l.x+330},${l.y+74} ${l.x},${l.y+l.r*.7}" fill="#fff8d0" opacity=".15"/>`).join('')}</g>`;
   const S=0.56, groundY=426;
   const baseY=groundY-472*S;
-  tg.innerHTML=`<g id="truckInner" transform="translate(-520,${baseY}) scale(${S})">${beam}${inner}</g>`;
+  tg.innerHTML=`<g id="truckInner" transform="translate(-520,${baseY}) scale(${S})">${beam}<g id="finVeh">${finaleVehicle()}</g></g>`;
   const truckInner=fstage.querySelector('#truckInner');
   // tag wheels/legs for spin & stomp animation
   let legFlip=true;
@@ -382,6 +434,11 @@ function runFinale(){
     if(/wheel/i.test(pid)&&!/spare/i.test(pid)) g.classList.add('fwheel');
     else if(/^leg/i.test(pid)){ legFlip=!legFlip; g.classList.add('fleg',legFlip?'A':'B'); }
   });
+  fitFinale();
+  const finVeh=fstage.querySelector('#finVeh');
+  attachSurprises(finVeh,current);   // he can poke it while it's parked
+  const vb=finVeh.getBBox(), parkX=500-(vb.x+vb.width/2)*S;
+  function setWheels(on){ fstage.querySelectorAll('.fwheel').forEach(w=>w.classList.toggle('spinwheel',on)); }
   const smokeLayer=fstage.querySelector('#smokeLayer');
   const marksLayer=fstage.querySelector('#marksLayer');
   const victim=fstage.querySelector('#victimBody');
@@ -415,19 +472,19 @@ function runFinale(){
   }
   function beamOn(){ const b=fstage.querySelector('#beamG'); if(b)b.setAttribute('opacity','1'); }
 
-  let t0=null, crushed=false, midDone=false, done=false, lastStomp=0;
-  const carX=700, dur={enter:1200, mid:3200, charge:4800, out:5800};
+  let t0=null, lastT=0, crushed=false, midDone=false, done=false, lastStomp=0;
+  const carX=700, dur={enter:1200, mid:3200, charge:4800, out:5800, park:7200};
   const voice=VSOUNDS[current.id]||sndRev;
   voice();
-  if(isDino) setLegs(true); else beamOn();
+  if(isDino) setLegs(true); else { beamOn(); setWheels(true); }
   function frame(ts){
     if(!t0)t0=ts; const t=ts-t0;
     let x=-520, tilt=0, moving=false;
     if(t<dur.enter){ x=-520+(t/dur.enter)*640; moving=true; }
     else if(t<dur.mid){
       if(!midDone){midDone=true;
-        if(isDino){ setLegs(false); truckInner.parentElement.classList.add('shaking'); roar(72,1.8,.3); setTimeout(()=>roar(80,1.2,.26),1100); }
-        else { fstage.querySelectorAll('.fwheel').forEach(w=>w.classList.add('spinwheel')); truckInner.parentElement.classList.add('shaking'); voice(); setTimeout(voice,1100); sndSkid(1.2); }
+        if(isDino){ setLegs(false); truckInner.parentElement.classList.add('shaking'); roar(72,1.8,.3); finLater(()=>roar(80,1.2,.26),1100); }
+        else { truckInner.parentElement.classList.add('shaking'); voice(); finLater(voice,1100); sndSkid(1.2); }
       }
       if(isDino){ x=120; }
       else { x=120+((t-dur.enter)/(dur.mid-dur.enter))*50; if(Math.random()<.6) spawnSmoke(x,2,true); if(Math.random()<.45) skidMark(x); }
@@ -443,18 +500,24 @@ function runFinale(){
         victim.style.transition='transform .25s cubic-bezier(.2,.9,.3,1)';
         victim.style.transform='scaleY(.3) scaleX(1.18)';
         fstage.classList.add('dshake'); setTimeout(()=>fstage.classList.remove('dshake'),350);
-        burst(innerWidth*0.7, innerHeight*0.55, false);
+        { const m=fstage.getScreenCTM(); burst(carX*m.a+m.e, (groundY-50)*m.d+m.f, false); }
       } }
     }
-    else { x=(isDino?120:170)+900 + (t-dur.charge)*0.9; moving=true; }
+    else if(t<dur.out){ x=(isDino?120:170)+900 + (t-dur.charge)*0.9; moving=true; }
+    else { // victory lap: roll back in and park center stage for the celebration
+      if(!done){ done=true; megaCelebrate(isDino); }
+      const k=Math.min((t-dur.out)/(dur.park-dur.out),1);
+      x=-520+(parkX+520)*(1-Math.pow(1-k,3)); moving=k<1;
+    }
     if(isDino && moving && t-lastStomp>330){ lastStomp=t; sndStomp(); }
     const bob=isDino&&moving? Math.sin(t/85)*7 : (moving?Math.sin(t/45)*1.5:0);
     truckInner.setAttribute('transform',`translate(${x.toFixed(1)},${(baseY+bob+(tilt?-14:0)).toFixed(1)}) scale(${S}) rotate(${tilt} 400 420)`);
     smoke=smoke.filter(s=>s.life>0);
-    for(const s of smoke){s.x+=s.vx; s.y+=s.vy; s.life-=.016;}
+    const fk=Math.min((t-lastT)/16.7,3); lastT=t;
+    for(const s of smoke){s.x+=s.vx*fk; s.y+=s.vy*fk; s.life-=.016*fk;}
     drawSmoke();
-    if(t<dur.out){ finRAF=requestAnimationFrame(frame); }
-    else if(!done){ done=true; megaCelebrate(isDino); }
+    if(moving||t<dur.out){ finRAF=requestAnimationFrame(frame); }
+    else { setWheels(false); setLegs(false); smokeLayer.innerHTML=''; }
   }
   finRAF=requestAnimationFrame(frame);
 }
@@ -462,7 +525,8 @@ function megaCelebrate(isDino){
   startMusic();
   speechSuppressed=false;
   const W=innerWidth,H=innerHeight;
-  for(let i=0;i<14;i++){ setTimeout(()=>burst(W*(0.1+Math.random()*0.8), H*(0.1+Math.random()*0.45), true), i*230); }
+  const lines=[];   // one utterance: a second say() would cut the first off
+  for(let i=0;i<14;i++){ finLater(()=>burst(W*(0.1+Math.random()*0.8), H*(0.1+Math.random()*0.45), true), i*230); }
   const b=$('finaleBanner');
   let extra='';
   if(current._lastStars){
@@ -471,8 +535,8 @@ function megaCelebrate(isDino){
   }
   if(justUnlockedMsg){
     extra+=`<div style="font-family:Nunito;font-weight:900;font-size:clamp(15px,4.5vw,24px);margin-top:12px;color:#ffd23f;text-shadow:0 2px 0 #000a">${justUnlockedMsg}</div>`;
-    for(let i=0;i<8;i++){ setTimeout(()=>burst(W*Math.random(), H*(0.5+Math.random()*0.3), true), 3200+i*200); }
-    say(justUnlockedMsg.includes('REX')?'You unlocked the secret dino truck!':'You unlocked two secret trucks!');
+    for(let i=0;i<8;i++){ finLater(()=>burst(W*Math.random(), H*(0.5+Math.random()*0.3), true), 3200+i*200); }
+    lines.push(justUnlockedMsg.includes('REX')?'You unlocked the secret dino truck!':'You unlocked two secret trucks!');
     justUnlockedMsg='';
   }
   if(current._xpRes){
@@ -480,8 +544,8 @@ function megaCelebrate(isDino){
     extra+=`<div style="font-family:Nunito;font-weight:900;font-size:clamp(13px,3.6vw,19px);margin-top:8px;color:#9fe8ff;text-shadow:0 2px 0 #000a">+${r.gained} XP · LEVEL ${r.level.n} ${r.level.name}</div>`;
     if(r.leveledUp){
       extra+=`<div class="disp" style="font-size:clamp(20px,5.5vw,34px);margin-top:6px;color:#7ee08f;text-shadow:0 3px 0 #000a">⬆ LEVEL UP!</div>`;
-      for(let i=0;i<10;i++){ setTimeout(()=>burst(W*Math.random(), H*(0.15+Math.random()*0.5), true), 1500+i*180); }
-      say('Level up! You are now a '+titleCase(r.level.name)+'!');
+      for(let i=0;i<10;i++){ finLater(()=>burst(W*Math.random(), H*(0.15+Math.random()*0.5), true), 1500+i*180); }
+      lines.push('Level up! You are now a '+titleCase(r.level.name)+'!');
     }
   }
   if(allDone()&&!current._lastStars){
@@ -489,31 +553,33 @@ function megaCelebrate(isDino){
   }
   const verb=isDino?'STOMPED IT!':'CRUSHED IT!';
   $('driveBtn').textContent=isDino?'STOMP AROUND! 🦖':'DRIVE IT! 🎮';
-  b.innerHTML=`<span class="nm">${playerName}</span>${verb} 🏆<div style="font-family:Nunito;font-weight:900;font-size:clamp(14px,4vw,22px);text-shadow:none;margin-top:10px;color:#ffe9c8">${current.name} — COMPLETE!</div>${extra}`;
+  b.innerHTML=`<span class="nm">${escHTML(playerName)}</span>${verb} 🏆<div style="font-family:Nunito;font-weight:900;font-size:clamp(14px,4vw,22px);text-shadow:none;margin-top:10px;color:#ffe9c8">${current.name} — COMPLETE!</div>${extra}`;
   b.classList.add('show');
-  setTimeout(()=>$('finaleBtns').classList.add('show'),900);
-  sndYay(); setTimeout(sndYay,500); setTimeout(sndYay,1100);
-  // the parked hero reacts to pokes while the kid admires it
-  attachSurprises(fstage,current);
+  if(lines.length) say(lines.join(' '));
+  finLater(()=>$('finaleBtns').classList.add('show'),900);
+  sndYay(); finLater(sndYay,500); finLater(sndYay,1100);
 }
-function leaveFinale(){ cancelAnimationFrame(finRAF); stopMusic(); speechSuppressed=false; fin.classList.remove('on'); }
+function leaveFinale(){ cancelAnimationFrame(finRAF); finTimers.forEach(clearTimeout); finTimers=[]; clearFx(); stopMusic(); speechSuppressed=false; fin.classList.remove('on'); }
 $('againBtn').onclick=()=>{leaveFinale(); sndPop(); startBuild(current)};
 $('newTruckBtn').onclick=()=>{leaveFinale(); sndPop(); renderGarage(); show('garageScreen')};
 $('paintBtn').onclick=()=>{leaveFinale(); sndPop(); openPaintShop(current,'finale')};
 $('photoBtn').onclick=()=>{leaveFinale(); sndPop(); openPhotoMode(current,'finale')};
 $('driveBtn').onclick=()=>{leaveFinale(); sndPop(); openDrive(current,'finale')};
-$('backBtn').onclick=()=>{clearInterval(timerInt); sndPop(); renderGarage(); show('garageScreen')};
-$('muteBtn').onclick=()=>{
+$('backBtn').onclick=()=>{endBuild(); if(finishingTouches) recordBuild();   /* he did all his parts: it counts */ sndPop(); renderGarage(); show('garageScreen')};
+function syncMute(){ document.querySelectorAll('.muteBtn').forEach(b=>b.textContent=muted?'🔇':'🔊'); }
+function toggleMute(){
   const p=activeProfile();
   setMuted(!muted); if(p){p.muted=muted; persist();}
-  $('muteBtn').textContent=muted?'🔇':'🔊';
-};
+  if(!muted&&DRV.on&&!DRV.isDino) engineStart();
+  syncMute();
+}
+document.querySelectorAll('.muteBtn').forEach(b=>b.onclick=toggleMute);
 
 /* ============================================================
    SETTINGS (gear) — voice/sound/mode toggles + parent-gated reset
 ============================================================ */
 $('gearBtn').onclick=()=>{ sndPop(); syncSettings(); $('settingsPanel').classList.add('on'); };
-$('settingsClose').onclick=()=>{ sndPop(); $('settingsPanel').classList.remove('on'); };
+$('settingsClose').onclick=()=>{ sndPop(); $('settingsPanel').classList.remove('on'); renderGarage(); };
 function syncSettings(){
   const p=activeProfile(); if(!p)return;
   $('setSound').textContent=p.muted?'🔇 Sound: OFF':'🔊 Sound: ON';
@@ -521,7 +587,7 @@ function syncSettings(){
   $('setMode').textContent=p.mode==='little'?'🧸 Little Builder':'🔧 Pro Builder';
   $('setWho').textContent='Builder: '+p.name;
 }
-$('setSound').onclick=()=>{ const p=activeProfile(); setMuted(!muted); p.muted=muted; persist(); $('muteBtn').textContent=muted?'🔇':'🔊'; syncSettings(); };
+$('setSound').onclick=()=>{ toggleMute(); syncSettings(); };
 $('setVoice').onclick=()=>{ const p=activeProfile(); p.voice=p.voice===false; persist(); syncSettings(); if(p.voice)say('Voice is on!'); };
 $('setMode').onclick=()=>{ const p=activeProfile(); p.mode=p.mode==='little'?'pro':'little'; persist(); sndPop(); syncSettings(); };
 $('setSwitch').onclick=()=>{ sndPop(); $('settingsPanel').classList.remove('on'); openProfilePicker(); };
@@ -553,6 +619,7 @@ function maybeShowInstallHint(){
   if(!isIOSSafari||SAVE.hintDismissed)return;
   $('installHint').classList.add('on');
 }
+$('saveWarnClose').onclick=()=>$('saveWarn').classList.remove('on');
 $('hintClose').onclick=()=>{ SAVE.hintDismissed=true; persist(); $('installHint').classList.remove('on'); };
 
 /* ============================================================
@@ -563,4 +630,10 @@ $('heroTruckSvg').innerHTML = assembledSVG(TRUCKS[0]);
 if(profileCount()) openProfilePicker(); else openNameScreen();
 if('serviceWorker' in navigator){
   addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+  // New version arrived: switch to it now if he's still on the first screen,
+  // otherwise leave the game alone and it applies at the next launch.
+  const hadSW=!!navigator.serviceWorker.controller; let touched=false;
+  addEventListener('pointerdown',()=>{touched=true},{once:true});
+  addEventListener('keydown',()=>{touched=true},{once:true});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(hadSW&&!touched) location.reload(); });
 }

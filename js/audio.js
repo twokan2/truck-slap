@@ -3,7 +3,16 @@
    lazily on first user gesture (iOS requirement).
 ============================================================ */
 let muted=false, AC=null;
-function audio(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){} } return AC; }
+function audio(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){} } wakeAudio(); return AC; }
+/* iOS parks the context ("interrupted"/"suspended") on app switch, lock or a
+   phone call and never restarts it for us. Resume on return and on every touch. */
+function wakeAudio(){ if(AC&&AC.state!=='running'&&!document.hidden){ try{const r=AC.resume(); if(r&&r.catch)r.catch(()=>{});}catch(e){} } }
+['pointerdown','touchend','click'].forEach(ev=>document.addEventListener(ev,wakeAudio,true));
+addEventListener('pageshow',wakeAudio);
+document.addEventListener('visibilitychange',()=>{
+  if(!AC)return;
+  if(document.hidden){ try{const r=AC.suspend(); if(r&&r.catch)r.catch(()=>{});}catch(e){} } else wakeAudio();
+});
 function tone(f1,f2,dur,type='sine',vol=.18,delay=0){
   if(muted)return; const ac=audio(); if(!ac)return;
   const t=ac.currentTime+delay;
@@ -117,7 +126,7 @@ function startMusic(){
   let next=ac.currentTime+.05;
   bar(next); bar(next+barLen);
   next+=barLen*2;
-  music.timer=setInterval(()=>{ if(!music.on)return; bar(next); bar(next+barLen); next+=barLen*2; },barLen*2000-120);
+  music.timer=setInterval(()=>{ if(!music.on||ac.state!=='running')return; if(next<ac.currentTime)next=ac.currentTime+.05; bar(next); bar(next+barLen); next+=barLen*2; },barLen*2000-120);
 }
 function stopMusic(){
   music.on=false;

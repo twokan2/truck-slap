@@ -38,6 +38,7 @@
 
 <!-- GARAGE -->
 <div class="screen" id="garageScreen">
+  <button id="garageMute" class="muteBtn" aria-label="sound">🔊</button>
   <button id="gearBtn" aria-label="settings">⚙️</button>
   <h2 class="disp" id="garageHello">PICK YOUR BUILD</h2>
   <div id="levelBadge"><span class="lvName"></span><div class="lvBarWrap"><div class="lvBar"></div></div><span class="lvNext"></span></div>
@@ -79,7 +80,7 @@
     <div id="buildTitle" class="disp"></div>
     <div id="timer">0:00</div>
     <div id="progressWrap"><div id="progressBar"></div></div>
-    <button id="muteBtn">🔊</button>
+    <button id="muteBtn" class="muteBtn" aria-label="sound">🔊</button>
   </div>
   <div id="stageWrap"><svg id="stage" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet"></svg></div>
   <div id="tray"></div>
@@ -122,6 +123,7 @@
 <div id="finale">
   <svg id="finaleStage" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice"></svg>
   <div id="finaleBanner"></div>
+  <button class="muteBtn floatMute" aria-label="sound">🔊</button>
   <div id="finaleBtns">
     <button class="bigBtn small" id="againBtn">BUILD AGAIN 🔁</button>
     <button class="bigBtn small purple" id="paintBtn">PAINT IT! 🎨</button>
@@ -135,6 +137,7 @@
 <div id="drive">
   <svg id="driveStage" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice"></svg>
   <button id="driveDone">DONE ✓</button>
+  <button class="muteBtn floatMute" aria-label="sound">🔊</button>
   <div id="missionChip"></div>
   <div id="driveHints">
     <div class="dHint left">◀ HOLD<br>THIS SIDE<br>TO BACK UP</div>
@@ -156,6 +159,8 @@
     <button class="bigBtn small blue" id="settingsClose">CLOSE</button>
   </div>
 </div>
+
+<div id="saveWarn"><span>Grown-ups: this device isn't letting the game save. Progress will be lost when it closes. (Is this a private tab, or is storage full?)</span><button id="saveWarnClose">✕</button></div>
 
 <script src="js/parts.js"></script>
 <script src="js/audio.js"></script>
