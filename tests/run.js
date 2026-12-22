@@ -184,6 +184,100 @@ test('works offline; a new version applies on the first launch',async o=>{
   await p.context().setOffline(true); await p.reload(); assert.equal(await p.evaluate(()=>TRUCKS.length),15);
 });
 
+/* ---------- learning ---------- */
+const LEARN={learn:true};
+test('every generated question has exactly one right answer, at every step',async o=>{
+  const p=await o.page(1180,820,'MAYA','pro',LEARN); const bad=await p.evaluate(()=>{const bad=[],txt=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent};
+    for(const k of ['r','m'])for(let l=1;l<=8;l++)for(let i=0;i<250;i++){const t=TRUCKS[i%15],q=makeQuestion(k,l,t),tag=k+l+' '+txt(q.prompt)+' ';
+      if(q.skill!==k+l||!q.say||!q.after)bad.push(tag+'fields');
+      if(q.spell){if([...q.spell].some(c=>q.tiles.filter(x=>x===c).length<[...q.spell].filter(x=>x===c).length))bad.push(tag+'tiles');if(q.tiles.join('').includes(q.spell))bad.push(tag+'tiles already in order');continue}
+      const c=q.choices.map(x=>x.html);if(c.length!==3||new Set(c).size!==3||q.choices.filter(x=>x.ok).length!==1)bad.push(tag+'choices '+c);
+      const ok=txt(q.choices.find(x=>x.ok).html);
+      if(k==='r'&&q.word){const w=q.word;if((l===3||l===4)&&(ok!==w.toLowerCase()||c.some(x=>x!==ok&&clash(x.toUpperCase(),w))))bad.push(tag+c);if(l===2&&ok!==w[0])bad.push(tag+w);if(l===5&&ok!==w[1])bad.push(tag+w)}
+      if(k==='m'){const s=txt(q.prompt).replace('−','-'),d=document.createElement('div');d.innerHTML=q.pic;const n=x=>d.querySelectorAll('.cnt'+x).length;let want=null;
+        if(l<=2)want=n('');else if(/\?$/.test(s)&&/=/.test(s))want=eval(s.split('=')[0]);else if(l===5){const [a,b]=s.match(/\d+/g);want=a-b;if(n('.gone')!==want||n('')!=a)bad.push(tag+'picture')}
+        else if(/,/.test(s))want=+s.match(/\d+/g)[2]+1;else want=Math.max(...c.map(Number));
+        if(+ok!==want||c.some(x=>+x<0))bad.push(tag+ok+' want '+want);
+        if(l===4&&n('')!==want||l===6&&n('')-n('.out')!==want)bad.push(tag+'picture');
+        if(q.hintPic){d.innerHTML=q.hintPic;if(n('')-n('.out')!==want)bad.push(tag+'hint picture')}}}
+    return [...new Set(bad)].slice(0,8)}); assert.deepEqual(bad,[]);
+});
+test('steps go up with success, down with struggle, and stay in range',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); const r=await p.evaluate(()=>{const L=activeProfile().learn,q={};const run=(k,a)=>{a.forEach(x=>recordAnswer(k,q,x));return L[k].lvl};
+    const start=[L.r.lvl,L.m.lvl];const fast=run('m',[1,1]);L.total=50;L.m={lvl:4,win:[]};const four=run('m',[1,1,1,1]),five=run('m',[1]);L.m={lvl:4,win:[]};const steady=run('m',[1,0,1,1,1,0,1,1]);L.m={lvl:4,win:[]};const down=run('m',[1,0,0]);
+    L.m={lvl:1,win:[]};const floor=run('m',[0,0,0,0,0,0]);L.m={lvl:8,win:[]};const roof=run('m',[1,1,1,1,1,1]);return {start,fast,four,five,steady,down,floor,roof}});
+  assert.deepEqual(r,{start:[3,2],fast:3,four:4,five:5,steady:4,down:3,floor:1,roof:8});
+});
+test('the right step holds a typical child near 70% success',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); const r=await p.evaluate(()=>{let ok=0,n=0;for(let c=0;c<60;c++){const L=activeProfile().learn=newLearn('pro'),skill=2+c%6;for(let i=0;i<120;i++){const pr=1/(1+Math.exp((L.m.lvl-skill-1)*1.3)),x=Math.random()<Math.max(.33,pr);recordAnswer('m',{},x);if(i>20){n++;ok+=x}}}return ok/n}); assert(r>.65&&r<.78,'success rate '+r);
+});
+test('a missed word comes back, and leaves once it is right',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); assert.deepEqual(await p.evaluate(()=>{const L=activeProfile().learn;recordAnswer('r',{word:'FOX'},false);const a=[...L.review];let seen=0;for(let i=0;i<200;i++)if(readQ(3,TRUCKS[0]).word==='FOX')seen++;recordAnswer('r',{word:'FOX'},true);return [a,seen>40,L.review,L.words.FOX]}),[['FOX'],true,[],1]);
+});
+test('build, answer both questions, reach the finale, earn XP',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); await p.evaluate(()=>{startBuild(truck('trail'));buildAll()});
+  for(const t of ['KEY','FUEL']){ await p.waitForFunction(t=>isOn('learn')&&LQ&&!LQ.over&&document.querySelector('.lTitle').textContent.includes(t),t,{timeout:9000}); assert(!(await p.evaluate(()=>isOn('finale')))); await p.click('.lChoices [data-ok]'); }
+  await p.waitForFunction(()=>isOn('finale'),null,{timeout:9000}); assert.deepEqual(await p.evaluate(()=>[isOn('learn'),current._xpRes.gained,activeProfile().xp,activeProfile().learn.total]),[false,30,30,2]);
+});
+test('dinos get their own question titles',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); assert(/WAKE/.test(await p.evaluate(()=>{startBuild(truck('trex'));learnGate(current,()=>{});return document.querySelector('.lTitle').textContent})));
+});
+test('wrong answers help, then show the answer; nobody gets stuck',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); const r=await p.evaluate(async()=>{startBuild(truck('trail'));learnGate(current,()=>{});const skipBefore=document.querySelector('.lSkip').classList.contains('on');const wrong=[...document.querySelectorAll('.lChoices .lTile:not([data-ok])')];wrong[0].click();const one=!!document.querySelector('.lChoices .glow');wrong[1].click();const two=!!document.querySelector('.lChoices .glow[data-ok]');const skip=document.querySelector('.lSkip').classList.contains('on');document.querySelector('.lChoices [data-ok]').click();return {skipBefore,one,two,skip,hist:activeProfile().learn.hist.r}});
+  assert.deepEqual(r,{skipBefore:false,one:false,two:true,skip:true,hist:[0]});
+});
+test('spelling: tap letters in order, wrong letters do not count',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); const r=await p.evaluate(()=>{activeProfile().learn.r.lvl=6;startBuild(truck('trail'));learnGate(current,()=>{});const q=LQ.q,tap=c=>[...document.querySelectorAll('.lTile')].find(b=>!b.disabled&&b.textContent===c).click();const w=q.spell;tap([...w].find(c=>c!==w[0]));const at=LQ.at;[...w].forEach(tap);return {w,at,over:LQ.over,shown:[...document.querySelectorAll('.lSlots span')].map(x=>x.textContent).join(''),hist:activeProfile().learn.hist.r}});
+  assert.deepEqual(r,{w:'KAI',at:0,over:true,shown:'KAI',hist:[0]});
+});
+test('counting: each tap numbers one object, once',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); assert(await p.evaluate(()=>{activeProfile().learn.r.lvl=1;startBuild(truck('trail'));const q=mathQ(2,current);askQuestion('m',q,()=>{});document.getElementById('learn').classList.add('on');const c=[...document.querySelectorAll('.lPic .cnt')];c.forEach(x=>x.click());c[0].click();return c.map(x=>+x.dataset.n).join()===c.map((_,i)=>i+1).join()&&c.length===+q.choices.find(x=>x.ok).html}));
+});
+test('Back during a question: no finale, no leftovers, build counts',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); await p.evaluate(()=>{startBuild(truck('trail'));buildAll()}); await p.waitForFunction(()=>isOn('learn')); await p.evaluate(()=>document.querySelector('.lChoices [data-ok]').click()); await p.click('#backBtn'); await p.waitForTimeout(3000);
+  assert.deepEqual(await p.evaluate(()=>[isOn('learn'),isOn('finale'),isOn('garageScreen'),activeProfile().built.trail]),[false,false,true,true]);
+});
+test('learning can be switched off; Little Builder starts with it off',async o=>{
+  const p=await o.page(1180,820,'KID','little',LEARN); assert.equal(await p.evaluate(()=>activeProfile().learn.on),false);
+  await p.click('#gearBtn'); await p.click('#setLearn'); assert.equal(await p.evaluate(()=>JSON.parse(localStorage[SAVE_KEY]).profiles.p1.learn.on),true);
+});
+test('older saves get learning added without losing anything',async o=>{
+  const p=await o.page(1180,820,null); await p.evaluate(()=>localStorage.setItem(SAVE_KEY,JSON.stringify({version:1,activeProfile:'p1',profiles:{p1:{name:'KAI',mode:'pro',built:{trail:true},stars:{trail:2},paint:{},decals:{},photos:[],xp:170}}}))); await p.reload();
+  assert.deepEqual(await p.evaluate(()=>{const q=SAVE.profiles.p1;return [q.xp,q.stars.trail,q.learn.on,q.learn.r.lvl,q.missionPay]}),[170,2,true,3,3]);
+});
+test('every builder level is harder than the one before',async o=>{
+  const p=await o.page(); const r=await p.evaluate(()=>LEVELS.map(l=>{activeProfile().xp=l.xp;startBuild(truck('trail'));return [build.tol,stage.style.getPropertyValue('--ghostO'),build.decoys.length].join('/')})); assert.equal(new Set(r).size,7,r.join(' '));
+});
+test('part that does not belong: sent home, never placed, build still finishes',async o=>{
+  const p=await o.page(); const r=await p.evaluate(()=>{const out=[];for(const t of TRUCKS){activeProfile().xp=500;activeProfile().learn.assist=0;startBuild(t);const ds=build.decoys.map(d=>d.id);dragTo(ds[0],400,250);const gone=!trayItem(ds[0]),n=placedCount;t.parts.forEach(q=>dragTo(q.id,partBBoxes[q.id].cx,partBBoxes[q.id].cy));out.push(ds.length===2&&gone&&n===0&&placedCount===t.parts.length)}return out}); assert(r.every(Boolean),r.join());
+});
+test('building eases off after a struggle and each miss makes that part easier',async o=>{
+  const p=await o.page(); const r=await p.evaluate(()=>{activeProfile().xp=170;startBuild(truck('trail'));const b=partBBoxes.wheelF;dragTo('wheelF',b.cx,b.cy-75);const first=placedCount;dragTo('wheelF',b.cx,b.cy-75);const second=placedCount;build.misses=12;buildAll();const eased=activeProfile().learn.assist;startBuild(truck('trail'));const lvl=build.lvl;buildAll();return {first,second,eased,lvl,back:activeProfile().learn.assist}});
+  assert.deepEqual(r,{first:0,second:1,eased:1,lvl:3,back:0});
+});
+test('driving pays XP for three missions per build, then is just for fun',async o=>{
+  const p=await o.page(); assert.deepEqual(await p.evaluate(()=>{const go=()=>{for(let i=0;i<5;i++){DRV.mission={type:'car',goal:1,count:0,label:'x'};missionTick('car')}return activeProfile().xp};openDrive(truck('trail'),'garage');const a=go();closeDrive();startBuild(truck('trail'));buildAll();const b=activeProfile().xp;openDrive(truck('trail'),'garage');return [a,go()-b]}),[30,30]);
+});
+test('missions become sums for builders who are adding',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); assert.deepEqual(await p.evaluate(()=>{const t=l=>{activeProfile().learn.m.lvl=l;let ok=true;for(let i=0;i<40;i++){newMission();const m=DRV.mission;ok=ok&&(l>=4?m.sum[0]+m.sum[1]===m.goal&&m.sum.every(x=>x>0)&&m.label.includes('+'):!m.sum&&m.label.includes(m.goal))}return ok};openDrive(truck('trail'),'garage');return [t(2),t(5)]}),[true,true]);
+});
+test('facts: every truck teaches several, and new ones come first',async o=>{
+  const p=await o.page(1180,820,'KAI','pro',LEARN); assert.deepEqual(await p.evaluate(()=>TRUCKS.filter(t=>new Set(t.parts.map(q=>partFact(t,q)).filter(Boolean)).size<4).map(t=>t.id)),[]);
+  assert(await p.evaluate(()=>{const t=truck('trail');return t.parts.filter((q,i,a)=>a.findIndex(z=>partFact(t,z)===partFact(t,q))===i&&partFact(t,q)).every(q=>teachFact(t,q))}));
+});
+test('progress report shows and changes steps, and escapes names',async o=>{
+  const p=await o.page(1180,820,'<B>AL','pro',LEARN); await p.evaluate(()=>{const L=activeProfile().learn;L.words={CAR:2,BUS:1};L.review=['FOX'];L.hist.r=[1,1,0]}); await p.click('#gearBtn'); await p.click('#setReport');
+  const t=await p.textContent('#reportBody'); assert(t.includes('<B>AL')&&t.includes('Step 3 of 8')&&t.includes('2 of the last 3')&&t.includes('CAR')&&!t.includes('BUS,')&&t.includes('FOX'),t);
+  await p.click('#reportBody [data-k=r][data-d="1"]'); assert.equal(await p.evaluate(()=>JSON.parse(localStorage[SAVE_KEY]).profiles.p1.learn.r.lvl),4);
+});
+for(const [w,h] of [[1180,820],[844,390],[667,375],[390,844],[375,667]]) test(`questions fit without scrolling at ${w}x${h}`,async o=>{
+  const p=await o.page(w,h,'MADISON','pro',LEARN); const bad=await p.evaluate(()=>{const bad=[];startBuild(truck('rig'));
+    for(const k of ['r','m'])for(let l=1;l<=8;l++)for(let i=0;i<8;i++){activeProfile().learn[k].lvl=l;closeLearn();learnGate(current,()=>{});const q=makeQuestion(k,l,TRUCKS[i]);askQuestion(k,q,()=>{});if(q.hintPic){document.querySelector('.lChoices .lTile:not([data-ok])').click()}
+      const c=document.querySelector('.lCard'),R=c.getBoundingClientRect();const els=[...document.querySelectorAll('.lTile,.lSay,.lSkip,.lPrompt,.lSlots span,.lPic .cnt')].map(e=>e.getBoundingClientRect());
+      if(c.scrollHeight>c.clientHeight+2||R.bottom>innerHeight+1||els.some(r=>r.width&&(r.left<R.left-1||r.right>R.right+1||r.bottom>innerHeight+1)))bad.push(k+l+' '+c.scrollHeight+'>'+c.clientHeight)}
+    return [...new Set(bad)].slice(0,8)}); assert.deepEqual(bad,[]);
+});
+
 (async()=>{
   const browser=await chromium.launch(); let failed=0; const t0=Date.now();
   const list=tests.filter(t=>!ONLY||t.name.includes(ONLY)); let next=0;
@@ -195,10 +289,10 @@ test('works offline; a new version applies on the first launch',async o=>{
         r.setHeader('content-type',MIME[path.extname(f)]||'text/plain'); let b=fs.readFileSync(f);
         if(server.bump&&u==='/sw.js') b=String(b).replace(/const CACHE='[^']+'/,"const CACHE='bcg-TEST'"); r.end(b)});
       await new Promise(r=>srv.listen(0,r));
-      await t.fn({server,page:async(w=1180,h=820,name='KAI',mode='pro',opts={})=>{
+      await t.fn({server,page:async(w=1180,h=820,name='KAI',mode='pro',{learn=false,...opts}={})=>{
         const c=await browser.newContext({viewport:{width:w,height:h},serviceWorkers:'block',...opts}); ctxs.push(c);
         const p=await c.newPage(); p.on('pageerror',e=>errs.push(e.message)); await p.addInitScript(helpers);
-        await p.goto(`http://localhost:${srv.address().port}/`); if(name) await p.evaluate(([n,m])=>{createProfile(n,m);onProfileReady()},[name,mode]); return p}});
+        await p.goto(`http://localhost:${srv.address().port}/`); if(name) await p.evaluate(([n,m,l])=>{createProfile(n,m);onProfileReady();if(!l)activeProfile().learn.on=false},[name,mode,learn]); return p}});
       assert.deepEqual(errs,[],'page errors'); console.log('ok   '+t.name);
     }catch(e){ failed++; console.log('FAIL '+t.name+'\n       '+String(e.message).split('\n').filter(Boolean).slice(0,14).join(' | ').slice(0,700)); }
     for(const c of ctxs) await c.close(); if(srv) srv.close();

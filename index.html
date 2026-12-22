@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Build &amp; Crush Garage</title>
-<meta name="description" content="Drag sticker parts to build trucks and dinosaurs, paint them, photograph them, and drive them!">
+<meta name="description" content="Build trucks and dinosaurs, then read, spell and count to bring them to life. Free, no ads, nothing to sign up for.">
 <meta name="theme-color" content="#0c1230">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -82,8 +82,15 @@
     <div id="progressWrap"><div id="progressBar"></div></div>
     <button id="muteBtn" class="muteBtn" aria-label="sound">🔊</button>
   </div>
-  <div id="stageWrap"><svg id="stage" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet"></svg></div>
+  <div id="stageWrap"><svg id="stage" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet"></svg><div id="wordBar"></div></div>
   <div id="tray"></div>
+  <!-- reading + math question between the last part and the finale -->
+  <div id="learn"><div class="lCard">
+    <div class="lHead"><div class="lTitle disp"></div><button class="lSay" aria-label="hear it again">🔊</button></div>
+    <div class="lAsk"><div class="lPic"></div><div class="lPrompt"></div><div class="lSlots"></div></div>
+    <div class="lChoices"></div>
+    <button class="lSkip">SKIP ▶</button>
+  </div></div>
 </div>
 
 <!-- PAINT SHOP -->
@@ -153,12 +160,21 @@
     <button class="setBtn" id="setSound">🔊 Sound: ON</button>
     <button class="setBtn" id="setVoice">🗣 Voice: ON</button>
     <button class="setBtn" id="setMode">🧸 Little Builder</button>
+    <button class="setBtn" id="setLearn">📚 Learning questions: ON</button>
+    <button class="setBtn" id="setReport">📈 Learning progress</button>
     <button class="setBtn" id="setSwitch">👥 Switch builder</button>
     <button class="setBtn hold" id="eraseProfile">🗑 Hold 3s: erase this builder</button>
     <button class="setBtn hold" id="eraseAll">💣 Hold 3s: erase everything</button>
     <button class="bigBtn small blue" id="settingsClose">CLOSE</button>
   </div>
 </div>
+
+<!-- LEARNING PROGRESS (grown-ups) -->
+<div id="learnPanel"><div id="learnBox">
+  <div class="disp" style="font-size:24px;color:#ff5d2e">📈 LEARNING</div>
+  <div id="reportBody"></div>
+  <button class="bigBtn small blue" id="reportClose">BACK</button>
+</div></div>
 
 <div id="saveWarn"><span>Grown-ups: this device isn't letting the game save. Progress will be lost when it closes. (Is this a private tab, or is storage full?)</span><button id="saveWarnClose">✕</button></div>
 
@@ -167,6 +183,7 @@
 <script src="js/save.js"></script>
 <script src="js/speech.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/learn.js"></script>
 <script src="js/surprises.js"></script>
 <script src="js/paint.js"></script>
 <script src="js/photo.js"></script>
