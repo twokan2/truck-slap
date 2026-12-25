@@ -146,6 +146,7 @@ function buildDriveVehicle(truck){
   document.getElementById('dvVehInner').innerHTML=inner;
   // real front/back edges, so contact happens where the art touches
   try{ const b=document.getElementById('dvVehInner').getBBox(); DRV.x0=b.x*DRV.S; DRV.x1=(b.x+b.width)*DRV.S; }catch(e){}
+  const sh=document.querySelector('#dvShadow ellipse'); if(sh) sh.setAttribute('rx',((DRV.x1-DRV.x0)*.56).toFixed(0));
   attachSurprises(document.getElementById('dvVehInner'),truck);
   DRV.wheels=[]; DRV.legs=[];
   document.querySelectorAll('#dvVehInner [data-part]').forEach(g=>{
@@ -175,17 +176,12 @@ function openDrive(truck,from){
   DRV.S=0.56; DRV.baseY=DRV_GROUND-472*DRV.S;
   speechSuppressed=true;
   const isDino=DRV.isDino;
-  const sky=isDino
-    ? `<defs><linearGradient id="dvG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1038"/><stop offset=".55" stop-color="#5b2a52"/><stop offset="1" stop-color="#b14b32"/></linearGradient></defs>`
-    : `<defs><linearGradient id="dvG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1230"/><stop offset=".62" stop-color="#1b2a5e"/><stop offset="1" stop-color="#2c3f7a"/></linearGradient></defs>`;
-  const stars=Array.from({length:34},()=>`<circle cx="${Math.random()*1000}" cy="${Math.random()*260}" r="${1+Math.random()*1.5}" fill="#fff" opacity="${.3+Math.random()*.6}"/>`).join('');
-  driveStage.innerHTML=`${sky}<rect width="1000" height="560" fill="url(#dvG)"/>${stars}
-    ${isDino?'<circle cx="820" cy="150" r="52" fill="#ffe9a8" opacity=".9"/>':''}
+  driveStage.innerHTML=`${skyFor(isDino)}
     <g id="dvFar"><g>${farStrip(isDino)}</g><g transform="translate(1000 0)">${farStrip(isDino)}</g><g transform="translate(2000 0)">${farStrip(isDino)}</g></g>
     <g id="dvMid"><g>${midStrip(isDino)}</g><g transform="translate(1000 0)">${midStrip(isDino)}</g><g transform="translate(2000 0)">${midStrip(isDino)}</g></g>
-    <rect y="${DRV_GROUND}" width="1000" height="134" fill="${isDino?'#4a2e1d':'#252b3e'}"/>
-    <rect y="${DRV_GROUND}" width="1000" height="8" fill="${isDino?'#2a1810':'#11151f'}"/>
-    <g id="dvDash">${Array.from({length:12},(_,i)=>`<rect x="${i*110}" y="492" width="56" height="8" rx="4" fill="#f4d35e" opacity="${isDino?0.35:0.85}"/>`).join('')}</g>
+    ${groundFor(isDino)}
+    <g id="dvDash">${roadPaint(isDino,1320)}</g>${roadShade}
+    <g id="dvShadow">${shadowAt(0,1)}</g>
     <g id="dvProps"></g>
     <g id="dvFx"></g>
     <g id="dvVeh"><g id="dvVehInner"></g></g>`;
@@ -369,6 +365,10 @@ function driveFrame(ts){
   const pitch=slopePitch+(D.air?0:accelPitch);
   document.getElementById('dvVeh').setAttribute('transform',
     `translate(${D.wx-camX} ${D.baseY+D.yOff+bob}) scale(${D.S}) rotate(${pitch} 400 440)`);
+
+  /* the shadow stays on the road and softens as the vehicle climbs */
+  const sh=document.getElementById('dvShadow'), lift=Math.min(1,-D.yOff/260);
+  sh.setAttribute('transform',`translate(${(D.wx-camX+(D.x0+D.x1)/2).toFixed(1)} 0)`); sh.setAttribute('opacity',(1-lift*.75).toFixed(2));
 
   /* wheels roll with the road */
   for(const w of DRV.wheels){

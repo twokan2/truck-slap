@@ -2,22 +2,28 @@
    PARTS & ART DATA — shared by build, paint, photo, drive, finale
    viewBox 800x520, ground y≈472
 ============================================================ */
-const STK = 'stroke="#1a2233" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"';
-const STK3 = 'stroke="#1a2233" stroke-width="3.5" stroke-linejoin="round"';
+const STK = 'stroke="#05080d" stroke-opacity=".62" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
+const STK3 = 'stroke="#05080d" stroke-opacity=".6" stroke-width="1.8" stroke-linejoin="round"';
+/* tire with tread blocks and sidewall, brake disc behind the spokes, lug nuts.
+   Every light on it is ringed, so it still looks right while it spins. */
 function wheel(cx,cy,r,rim='#cdd6e3',style='lug'){
-  const lugR=r*0.07, lugD=r*0.33;
-  let lugs='';
-  for(let i=0;i<5;i++){const a=i/5*Math.PI*2-Math.PI/2;
-    lugs+=`<circle cx="${(cx+Math.cos(a)*lugD).toFixed(1)}" cy="${(cy+Math.sin(a)*lugD).toFixed(1)}" r="${lugR.toFixed(1)}" fill="#5b6573"/>`;}
-  let hub = style==='hex'
-    ? `<polygon points="${hexPts(cx,cy,r*0.5)}" fill="${rim}" data-tint="${rim}" ${STK}/><circle cx="${cx}" cy="${cy}" r="${r*0.16}" fill="#5b6573" ${STK}/>`
-    : `<circle cx="${cx}" cy="${cy}" r="${r*0.55}" fill="${rim}" data-tint="${rim}" ${STK}/>${lugs}<circle cx="${cx}" cy="${cy}" r="${r*0.14}" fill="#8a93a3" ${STK}/>`;
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#222a38" ${STK}/>
-  <circle cx="${cx}" cy="${cy}" r="${r*0.82}" fill="none" stroke="#0d1320" stroke-width="${r*0.16}" stroke-dasharray="${r*0.28} ${r*0.22}"/>
-  ${hub}`;
+  const f=n=>n.toFixed(1), pt=(a,k)=>`${f(cx+Math.cos(a)*r*k)} ${f(cy+Math.sin(a)*r*k)}`;
+  const n=Math.max(18,Math.round(r/3.4)); let tread='';
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2,w=Math.PI/n*.66; tread+=`M${pt(a-w,.9)} L${pt(a-w*.8,1)} L${pt(a+w*.8,1)} L${pt(a+w,.9)} Z `;}
+  const sp=style==='hex'?6:5; let spokes='',lugs='',holes='';
+  for(let i=0;i<sp;i++){const a=i/sp*Math.PI*2-Math.PI/2,h=style==='hex'?.4:.27;
+    spokes+=`<path d="M${pt(a-h*1.5,.15)} L${pt(a-h*.62,.52)} A${f(r*.52)} ${f(r*.52)} 0 0 1 ${pt(a+h*.62,.52)} L${pt(a+h*1.5,.15)} Z" fill="${rim}" data-tint="${rim}" ${STK3}/>`;
+    const b=a+Math.PI/sp; lugs+=`<circle cx="${f(cx+Math.cos(a)*r*.2)}" cy="${f(cy+Math.sin(a)*r*.2)}" r="${f(Math.max(1.6,r*.032))}" fill="#dfe5ec" stroke="#05080d" stroke-width="1"/>`;
+    holes+=`<circle cx="${f(cx+Math.cos(b)*r*.36)}" cy="${f(cy+Math.sin(b)*r*.36)}" r="${f(r*.022)}" fill="#1b1f26"/>`;}
+  return `<circle cx="${cx}" cy="${cy}" r="${f(r*.95)}" fill="#1c1f24"/><path d="${tread}" fill="#121418"/>
+  <circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.95)}" fill="url(#mTire)"/>
+  <circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.75)}" fill="none" stroke="#e8ecf1" stroke-opacity=".5" stroke-width="${f(r*.055)}" stroke-dasharray="${f(r*.06)} ${f(r*.03)} ${f(r*.11)} ${f(r*.03)} ${f(r*.08)} ${f(r*.9)}"/>
+  <circle cx="${cx}" cy="${cy}" r="${f(r*.6)}" fill="#0b0d11"/><circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.44)}" fill="url(#mDisc)"/>${holes}
+  ${spokes}<circle cx="${cx}" cy="${cy}" r="${f(r*.55)}" fill="none" stroke="#dfe5ec" stroke-width="${f(r*.055)}"/><circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.58)}" fill="none" stroke="#05080d" stroke-opacity=".6" stroke-width="1.6"/>
+  <circle cx="${cx}" cy="${cy}" r="${f(r*.15)}" fill="${rim}" ${STK3}/><circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.58)}" fill="url(#mRim)"/>${lugs}<circle class="gl" cx="${cx}" cy="${cy}" r="${f(r*.075)}" fill="#2a2f37"/>`;
 }
 function hexPts(cx,cy,r){let p=[];for(let i=0;i<6;i++){const a=i/6*Math.PI*2-Math.PI/2;p.push(`${(cx+Math.cos(a)*r).toFixed(1)},${(cy+Math.sin(a)*r).toFixed(1)}`)}return p.join(' ')}
-function dinoEye(cx,cy,r=15){return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" data-tint="#fff" ${STK}/><circle cx="${cx+r*.3}" cy="${cy+r*.15}" r="${r*.45}" fill="#1a2233"/><circle cx="${cx+r*.42}" cy="${cy-r*.1}" r="${r*.16}" fill="#ffffff"/>`}
+function dinoEye(cx,cy,r=15){const k=r*.86;return `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${(r*.84).toFixed(1)}" fill="#1b1710"/><circle cx="${cx}" cy="${cy}" r="${(k*.86).toFixed(1)}" fill="#fff" data-tint="#fff"/><circle class="gl" cx="${cx+1}" cy="${cy}" r="${(k*.72).toFixed(1)}" fill="url(#mIris)"/><ellipse cx="${cx+1.5}" cy="${cy}" rx="${(r*.2).toFixed(1)}" ry="${(r*.42).toFixed(1)}" fill="#0a0704"/><circle cx="${cx+r*.32}" cy="${cy-r*.28}" r="${(r*.15).toFixed(1)}" fill="#ffffff"/><path class="gl" d="M${cx-r} ${cy-r*.25} Q${cx} ${cy-r*1.15} ${cx+r} ${cy-r*.2}" fill="none" stroke="#1b1710" stroke-width="${(r*.26).toFixed(1)}" stroke-linecap="round"/>`}
 function dinoLeg(x,top,w,h,color,toe){
   return `<path d="M${x} ${top} Q${x+w} ${top-6} ${x+w+8} ${top+h*0.45} Q${x+w+10} ${top+h*0.8} ${x+w-6} ${top+h-8} L${x+w-2} ${top+h} L${x+4} ${top+h} Q${x-8} ${top+h*0.7} ${x+2} ${top+h*0.4} Z" fill="${color}" ${STK}/>
   <polygon points="${x+2},${top+h} ${x+12},${top+h-14} ${x+22},${top+h}" fill="${toe}" ${STK3}/>
@@ -40,7 +46,7 @@ const TRUCKS = [
     {id:'bumperF', label:'Bumper', svg:`<rect x="666" y="358" width="62" height="24" rx="11" fill="#111827" ${STK}/><circle cx="722" cy="370" r="7" fill="#dc2626" ${STK}/>`},
     {id:'door', label:'Door', svg:`<rect x="330" y="262" width="132" height="102" rx="13" fill="#fb923c" ${STK}/><rect x="341" y="271" width="110" height="44" rx="9" fill="#bae6fd" ${STK}/><rect x="350" y="328" width="36" height="9" rx="4" fill="#7c2d12"/>`},
     {id:'roof', label:'Soft Top', svg:`<path d="M298 252 L322 170 Q331 156 352 156 L520 156 Q546 156 554 174 L578 252 Z" fill="#3f3f46" ${STK}/><line x1="350" y1="170" x2="338" y2="248" stroke="#27272a" stroke-width="4"/><line x1="470" y1="166" x2="478" y2="248" stroke="#27272a" stroke-width="4"/>`},
-    {id:'spare', label:'Spare Tire', svg:`<circle cx="124" cy="306" r="48" fill="#222a38" ${STK}/><circle cx="124" cy="306" r="26" fill="#cdd6e3" data-tint="#cdd6e3" ${STK}/><circle cx="124" cy="306" r="9" fill="#5b6573"/>`},
+    {id:'spare', label:'Spare Tire', svg: wheel(124,306,50)},
     {id:'wheelR', label:'Rear Wheel', svg: wheel(225,400,72)},
     {id:'wheelF', label:'Front Wheel', svg: wheel(565,400,72)},
   ]
@@ -123,7 +129,7 @@ const TRUCKS = [
   id:'icecream', cat:'truck', name:'SCOOP CRUISER', sub:'Ice cream truck', rearWheel:[225,412],
   parts:[
     {id:'frame', label:'Frame', svg:`<rect x="130" y="378" width="540" height="22" rx="9" fill="#2b2f3a" ${STK}/>`},
-    {id:'body', label:'Van Body', svg:`<path d="M140 200 Q140 176 168 176 L520 176 L560 200 L620 212 L646 268 L646 380 L140 380 Z" fill="#fdf2f8" ${STK}/><path d="M140 330 L646 330 L646 356 L140 356 Z" fill="#f472b6" stroke="#1a2233" stroke-width="4"/>`},
+    {id:'body', label:'Van Body', svg:`<path d="M140 200 Q140 176 168 176 L520 176 L560 200 L620 212 L646 268 L646 380 L140 380 Z" fill="#fdf2f8" ${STK}/><path d="M140 330 L646 330 L646 356 L140 356 Z" fill="#f472b6" stroke="#05080d" stroke-opacity=".5" stroke-width="1.8"/>`},
     {id:'window', label:'Serving Window', svg:`<rect x="220" y="208" width="170" height="104" rx="12" fill="#a5f3fc" ${STK}/><line x1="305" y1="210" x2="305" y2="310" stroke="#1a2233" stroke-width="5"/>`},
     {id:'awning', label:'Awning', svg:`<path d="M204 206 L406 206 L394 178 Q392 168 380 168 L230 168 Q218 168 216 178 Z" fill="#fb7185" ${STK}/><path d="M226 206 L238 178 M268 206 L278 178 M310 206 L318 178 M352 206 L360 178" stroke="#fff" stroke-width="8"/>`},
     {id:'cone', label:'Giant Cone', svg:`<polygon points="488,170 528,170 508,118" fill="#f59e0b" ${STK}/><path d="M492 162 L524 142 M490 150 L520 132" stroke="#92400e" stroke-width="3.5"/><circle cx="508" cy="104" r="26" fill="#f9a8d4" ${STK}/><circle cx="492" cy="92" r="18" fill="#fdf2f8" ${STK}/><circle cx="522" cy="88" r="16" fill="#a78bfa" ${STK}/><circle cx="508" cy="76" r="7" fill="#ef4444" ${STK3}/>`},
@@ -154,7 +160,7 @@ const TRUCKS = [
   id:'rocket', cat:'truck', name:'ROCKET RACER', sub:'Secret truck!', rearWheel:[226,408], lockedIf:'trucks5',
   parts:[
     {id:'frame', label:'Frame', svg:`<rect x="130" y="372" width="540" height="24" rx="10" fill="#2b2f3a" ${STK}/>`},
-    {id:'body', label:'Body', svg:`<path d="M140 280 L430 280 L460 210 Q466 198 482 198 L560 198 L600 270 L676 282 L690 330 L690 376 L640 376 A66 66 0 0 0 508 376 L292 376 A66 66 0 0 0 160 376 L140 376 Z" fill="#f8fafc" ${STK}/><path d="M150 322 L684 322 L690 348 L150 348 Z" fill="#ef4444" stroke="#1a2233" stroke-width="4"/>`},
+    {id:'body', label:'Body', svg:`<path d="M140 280 L430 280 L460 210 Q466 198 482 198 L560 198 L600 270 L676 282 L690 330 L690 376 L640 376 A66 66 0 0 0 508 376 L292 376 A66 66 0 0 0 160 376 L140 376 Z" fill="#f8fafc" ${STK}/><path d="M150 322 L684 322 L690 348 L150 348 Z" fill="#ef4444" stroke="#05080d" stroke-opacity=".5" stroke-width="1.8"/>`},
     {id:'canopy', label:'Canopy', svg:`<path d="M470 212 L552 212 L584 268 L448 268 Z" fill="#a5f3fc" ${STK}/><path d="M482 220 L540 220" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`},
     {id:'booster', label:'Rocket Booster', svg:`<rect x="170" y="190" width="230" height="74" rx="34" fill="#cbd5e1" ${STK}/><path d="M400 196 L460 227 L400 258 Z" fill="#ef4444" ${STK}/><rect x="196" y="206" width="170" height="12" rx="6" fill="#94a3b8"/><rect x="196" y="238" width="170" height="12" rx="6" fill="#94a3b8"/>`},
     {id:'fin', label:'Tail Fin', svg:`<path d="M168 196 L120 130 Q116 122 128 122 L184 122 L218 192 Z" fill="#ef4444" ${STK}/>`},
@@ -184,7 +190,7 @@ const TRUCKS = [
   parts:[
     {id:'tail', label:'Tail', svg:`<path d="M62 292 Q150 264 252 286 L252 352 Q150 352 70 318 Q52 306 62 292 Z" fill="#4ade80" ${STK}/>`},
     {id:'bodyMain', label:'Body', svg:`<path d="M212 290 Q260 232 360 236 Q470 240 510 296 Q524 350 470 392 Q380 424 290 400 Q212 374 206 330 Q204 306 212 290 Z" fill="#4ade80" ${STK}/>`},
-    {id:'belly', label:'Belly', svg:`<path d="M268 388 Q350 414 440 392 Q480 378 496 348 Q488 396 408 410 Q318 418 268 388 Z" fill="#d9f99d" stroke="#1a2233" stroke-width="4" stroke-linejoin="round"/>`},
+    {id:'belly', label:'Belly', svg:`<path d="M268 388 Q350 414 440 392 Q480 378 496 348 Q488 396 408 410 Q318 418 268 388 Z" fill="#d9f99d" stroke="#05080d" stroke-opacity=".45" stroke-width="1.6" stroke-linejoin="round"/>`},
     {id:'legB', label:'Back Leg', svg: dinoLeg(232,346,58,124,'#22c55e','#fef9c3')},
     {id:'legF', label:'Front Leg', svg: dinoLeg(396,352,58,118,'#22c55e','#fef9c3')},
     {id:'head', label:'Head', svg:`<path d="M468 268 Q462 184 530 158 Q610 132 684 160 Q722 176 716 200 L600 226 Q518 242 508 300 Z" fill="#4ade80" ${STK}/><circle cx="688" cy="186" r="6" fill="#166534"/>`},
@@ -200,7 +206,7 @@ const TRUCKS = [
   parts:[
     {id:'tail', label:'Tail', svg:`<path d="M84 326 Q170 296 246 318 L246 376 Q160 376 92 344 Q74 336 84 326 Z" fill="#fb923c" ${STK}/>`},
     {id:'bodyMain', label:'Body', svg:`<ellipse cx="368" cy="338" rx="158" ry="94" fill="#fb923c" ${STK}/>`},
-    {id:'belly', label:'Belly', svg:`<path d="M260 386 Q360 428 470 384 Q452 416 368 422 Q288 420 260 386 Z" fill="#fed7aa" stroke="#1a2233" stroke-width="4" stroke-linejoin="round"/>`},
+    {id:'belly', label:'Belly', svg:`<path d="M260 386 Q360 428 470 384 Q452 416 368 422 Q288 420 260 386 Z" fill="#fed7aa" stroke="#05080d" stroke-opacity=".45" stroke-width="1.6" stroke-linejoin="round"/>`},
     {id:'spots', label:'Spots', svg:`<circle cx="320" cy="300" r="16" fill="#ea580c" ${STK3}/><circle cx="384" cy="276" r="13" fill="#ea580c" ${STK3}/><circle cx="356" cy="346" r="11" fill="#ea580c" ${STK3}/>`},
     {id:'legB', label:'Back Leg', svg:`<rect x="268" y="376" width="62" height="96" rx="20" fill="#f97316" ${STK}/><circle cx="284" cy="466" r="7" fill="#fef9c3" ${STK3}/><circle cx="306" cy="468" r="7" fill="#fef9c3" ${STK3}/>`},
     {id:'legF', label:'Front Leg', svg:`<rect x="426" y="376" width="62" height="96" rx="20" fill="#f97316" ${STK}/><circle cx="442" cy="466" r="7" fill="#fef9c3" ${STK3}/><circle cx="464" cy="468" r="7" fill="#fef9c3" ${STK3}/>`},
@@ -216,7 +222,7 @@ const TRUCKS = [
     {id:'tail', label:'Tail', svg:`<path d="M88 268 Q150 296 218 334 L202 384 Q124 348 78 296 Q70 280 88 268 Z" fill="#a78bfa" ${STK}/>`},
     {id:'spikesTail', label:'Tail Spikes', svg:`<polygon points="98,284 60,232 112,266" fill="#fef9c3" ${STK}/><polygon points="122,300 92,244 138,284" fill="#fef9c3" ${STK}/>`},
     {id:'bodyMain', label:'Body', svg:`<ellipse cx="360" cy="346" rx="172" ry="92" fill="#a78bfa" ${STK}/>`},
-    {id:'belly', label:'Belly', svg:`<path d="M244 392 Q356 436 478 388 Q452 422 360 428 Q268 426 244 392 Z" fill="#ddd6fe" stroke="#1a2233" stroke-width="4" stroke-linejoin="round"/>`},
+    {id:'belly', label:'Belly', svg:`<path d="M244 392 Q356 436 478 388 Q452 422 360 428 Q268 426 244 392 Z" fill="#ddd6fe" stroke="#05080d" stroke-opacity=".45" stroke-width="1.6" stroke-linejoin="round"/>`},
     {id:'platesBig', label:'Big Plates', svg:`<path d="M256 282 Q262 218 298 210 Q322 240 314 290 Z" fill="#f472b6" ${STK}/><path d="M330 268 Q340 196 382 190 Q406 226 392 282 Z" fill="#f472b6" ${STK}/><path d="M410 268 Q424 204 462 202 Q482 238 464 288 Z" fill="#f472b6" ${STK}/>`},
     {id:'platesSm', label:'Small Plates', svg:`<path d="M196 312 Q198 268 226 262 Q244 286 236 322 Z" fill="#fb7185" ${STK}/><path d="M482 290 Q494 248 522 250 Q534 280 516 314 Z" fill="#fb7185" ${STK}/>`},
     {id:'legB', label:'Back Leg', svg:`<rect x="262" y="384" width="58" height="88" rx="19" fill="#8b5cf6" ${STK}/><circle cx="278" cy="466" r="7" fill="#fef9c3" ${STK3}/><circle cx="300" cy="468" r="7" fill="#fef9c3" ${STK3}/>`},
@@ -230,7 +236,7 @@ const TRUCKS = [
   parts:[
     {id:'tail', label:'Tail', svg:`<path d="M62 296 Q160 286 232 326 L218 380 Q130 360 66 318 Q52 306 62 296 Z" fill="#2dd4bf" ${STK}/>`},
     {id:'bodyMain', label:'Body', svg:`<ellipse cx="352" cy="354" rx="152" ry="86" fill="#2dd4bf" ${STK}/>`},
-    {id:'belly', label:'Belly', svg:`<path d="M248 396 Q352 436 458 392 Q436 424 352 430 Q268 428 248 396 Z" fill="#ccfbf1" stroke="#1a2233" stroke-width="4" stroke-linejoin="round"/>`},
+    {id:'belly', label:'Belly', svg:`<path d="M248 396 Q352 436 458 392 Q436 424 352 430 Q268 428 248 396 Z" fill="#ccfbf1" stroke="#05080d" stroke-opacity=".45" stroke-width="1.6" stroke-linejoin="round"/>`},
     {id:'neck', label:'Long Neck', svg:`<path d="M438 322 Q474 210 520 130 Q540 100 564 112 Q584 126 568 154 Q524 226 502 340 Z" fill="#2dd4bf" ${STK}/>`},
     {id:'head', label:'Head', svg:`<ellipse cx="556" cy="116" rx="44" ry="29" fill="#2dd4bf" ${STK}/><path d="M576 128 Q592 132 596 124" stroke="#0f766e" stroke-width="5" fill="none" stroke-linecap="round"/>`},
     {id:'eye', label:'Eye', svg: dinoEye(562,108,12)},
@@ -251,8 +257,8 @@ const TRUCKS = [
     {id:'rexeye', label:'Eye', svg: dinoEye(664,118,13)+`<path d="M644 100 L686 94" stroke="#166534" stroke-width="6" stroke-linecap="round" fill="none"/>`},
     {id:'window', label:'Windows', svg:`<path d="M458 140 L572 140 L596 190 L432 190 Z" fill="#a5f3fc" ${STK}/><line x1="516" y1="142" x2="516" y2="188" stroke="#1a2233" stroke-width="5"/>`},
     {id:'pipes', label:'Bone Pipes', svg:`<rect x="396" y="100" width="20" height="100" rx="9" fill="#fef9c3" ${STK}/><ellipse cx="406" cy="100" rx="14" ry="9" fill="#e7e5e4" ${STK}/><rect x="424" y="86" width="20" height="114" rx="9" fill="#fef9c3" ${STK}/><ellipse cx="434" cy="86" rx="14" ry="9" fill="#e7e5e4" ${STK}/>`},
-    {id:'wheelR', label:'Dino Wheel', svg: wheel(235,362,110,'#4ade80')},
-    {id:'wheelF', label:'Dino Wheel', svg: wheel(585,362,110,'#4ade80')},
+    {id:'wheelR', label:'Dino Wheel', svg: wheel(235,362,110,'#8c9a5c')},
+    {id:'wheelF', label:'Dino Wheel', svg: wheel(585,362,110,'#8c9a5c')},
   ]
 }
 ];
@@ -324,7 +330,7 @@ function victimCar(){
   return `<g id="victim" transform="translate(700,0)">
     <g id="victimBody">
       <path d="M10 388 Q14 360 44 356 L66 326 Q72 316 86 316 L138 316 Q152 316 158 326 L178 356 Q206 360 210 388 L210 404 L10 404 Z" fill="#2dd4bf" ${STK}/>
-      <path d="M76 326 L134 326 L150 354 L66 354 Z" fill="#bae6fd" stroke="#1a2233" stroke-width="4"/>
+      <path d="M76 326 L134 326 L150 354 L66 354 Z" fill="#bae6fd" stroke="#05080d" stroke-opacity=".5" stroke-width="1.8"/>
       <circle cx="56" cy="404" r="22" fill="#222a38" ${STK}/><circle cx="56" cy="404" r="10" fill="#cdd6e3"/>
       <circle cx="164" cy="404" r="22" fill="#222a38" ${STK}/><circle cx="164" cy="404" r="10" fill="#cdd6e3"/>
     </g>

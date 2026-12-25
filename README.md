@@ -1,4 +1,4 @@
-# Build & Crush Garage (v4)
+# Build & Crush Garage (v5)
 
 A kids' (ages ~3–8) sticker-builder game for iPad Safari first, iPhone second,
 desktop third. Drag SVG sticker parts onto a dashed silhouette to build 15
@@ -28,6 +28,7 @@ js/
   paint.js            Paint Shop (recolor parts, drag-on decals)
   photo.js            Photo mode + Trophy Garage (share/save PNGs)
   drive.js            Drive Mode — endless side-scroller with ramps & crushables
+  realism.js          paint, chrome, glass, rubber and hide finishes, plus the lit scenery
   game.js             profiles, garage, build engine, finale, settings, boot
 fonts/                self-hosted Luckiest Guy + Nunito (latin woff2)
 icons/                PWA icons (192/512 + apple-touch-icon)

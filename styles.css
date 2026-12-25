@@ -172,12 +172,12 @@ body{
 .ghost path,.ghost rect,.ghost circle,.ghost polygon,.ghost ellipse,.ghost line{
   fill:var(--slot)!important;stroke:var(--slotline)!important;stroke-width:4!important;stroke-dasharray:9 7!important;
 }
-.ghost text{display:none}
+.ghost text,.ghost .gl{display:none}
 .ghost{opacity:var(--ghostO,.9);transition:opacity 1.4s}
 /* Memory Build (level 5+): the blueprint fades after a 6-second peek */
 #stage.memory .ghost{opacity:.1}
 .ghost.ghostHint{opacity:.95!important;transition:opacity .25s}
-.placedPart{filter:drop-shadow(0 0 2.5px #ffffff) drop-shadow(0 0 2.5px #ffffff) drop-shadow(0 3px 3px #0003)}
+.placedPart{filter:drop-shadow(0 2px 2px #0005)}
 .popIn{animation:pop .45s cubic-bezier(.34,1.56,.64,1)}
 @keyframes pop{0%{transform:scale(1.45)}100%{transform:scale(1)}}
 

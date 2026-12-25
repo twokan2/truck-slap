@@ -24,8 +24,9 @@ function buildPhotoSVG(truck,backdrop){
   const stars=p.stars[truck.id]||0;
   const starRow=Array.from({length:3},(_,i)=>
     `<path transform="translate(${832+i*42} 610) scale(1.55)" d="M0,-10 L2.9,-3.2 L10,-2.6 L4.7,2.2 L6.3,9.3 L0,5.6 L-6.3,9.3 L-4.7,2.2 L-10,-2.6 L-2.9,-3.2 Z" fill="${i<stars?'#ffd23f':'#3a4460'}" stroke="#1a2233" stroke-width="1.5"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660"><defs>${FX_DEFS}</defs>
     ${scene}
+    ${shadowAt(500,280)}
     <g transform="translate(${tx} ${ty}) scale(${S})">${flip}</g>
     <rect x="0" y="560" width="1000" height="100" fill="#141a30"/>
     <rect x="14" y="572" width="972" height="76" rx="14" fill="#f6f9ff" stroke="#8a93a3" stroke-width="4"/>
@@ -50,7 +51,7 @@ function rasterize(svgStr,w,h){
 async function renderPhoto(){
   try{
     const c=await rasterize(buildPhotoSVG(photoTruck,photoBackdrop),800,528);
-    photoDataUrl=c.toDataURL('image/jpeg',.88);   // a fraction of PNG size, so storage lasts
+    photoDataUrl=c.toDataURL('image/jpeg',.6);   // a fraction of PNG size, so storage lasts
     document.getElementById('photoPreview').src=photoDataUrl;
   }catch(e){ photoDataUrl=null; }
 }

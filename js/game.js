@@ -122,7 +122,7 @@ function renderGarage(){
   const anyBuilt=list.some(t=>builtMap()[t.id]);
   $('garageSub').textContent = anyBuilt
     ? (p.mode==='pro'?'Rebuild any finished one to beat the clock for ⭐⭐⭐!':'Tap a finished one to build it again — or paint and drive it!')
-    : 'Drag the sticker parts to build it!';
+    : 'Drag the parts to build it!';
   const grid=$('truckGrid'); grid.innerHTML='';
   list.forEach(t=>{
     const locked=isLocked(t), built=!!builtMap()[t.id];
@@ -441,7 +441,7 @@ function runFinale(){
   $('finaleBanner').classList.remove('show');
   $('finaleBtns').classList.remove('show');
   const isDino=isDinoVehicle(current);
-  fstage.innerHTML=(isDino?dinoScene():truckScene())+victimCar()+`<g id="marksLayer"></g><g id="smokeLayer"></g><g id="finTruck"></g>`;
+  fstage.innerHTML=(isDino?dinoScene():truckScene())+victimCar()+`<g id="marksLayer"></g><g id="finShadow">${shadowAt(0,1)}</g><g id="smokeLayer"></g><g id="finTruck"></g>`;
   const tg=fstage.querySelector('#finTruck');
   const beam=`<g id="beamG" opacity="0">${headlights(current).map(l=>
     `<polygon points="${l.x},${l.y-l.r*.7} ${l.x+330},${l.y-34} ${l.x+330},${l.y+74} ${l.x},${l.y+l.r*.7}" fill="#fff8d0" opacity=".15"/>`).join('')}</g>`;
@@ -460,6 +460,7 @@ function runFinale(){
   const finVeh=fstage.querySelector('#finVeh');
   attachSurprises(finVeh,current);   // he can poke it while it's parked
   const vb=finVeh.getBBox(), parkX=500-(vb.x+vb.width/2)*S;
+  const finSh=fstage.querySelector('#finShadow'); finSh.firstElementChild.setAttribute('rx',(vb.width*S*.56).toFixed(0));
   function setWheels(on){ fstage.querySelectorAll('.fwheel').forEach(w=>w.classList.toggle('spinwheel',on)); }
   const smokeLayer=fstage.querySelector('#smokeLayer');
   const marksLayer=fstage.querySelector('#marksLayer');
@@ -534,6 +535,7 @@ function runFinale(){
     if(isDino && moving && t-lastStomp>330){ lastStomp=t; sndStomp(); }
     const bob=isDino&&moving? Math.sin(t/85)*7 : (moving?Math.sin(t/45)*1.5:0);
     truckInner.setAttribute('transform',`translate(${x.toFixed(1)},${(baseY+bob+(tilt?-14:0)).toFixed(1)}) scale(${S}) rotate(${tilt} 400 420)`);
+    finSh.setAttribute('transform',`translate(${(x+(vb.x+vb.width/2)*S).toFixed(1)} 0)`);
     smoke=smoke.filter(s=>s.life>0);
     const fk=Math.min((t-lastT)/16.7,3); lastT=t;
     for(const s of smoke){s.x+=s.vx*fk; s.y+=s.vy*fk; s.life-=.016*fk;}
